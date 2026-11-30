@@ -22,7 +22,7 @@ Base: `fb4defb` (main; the operator is the same as at `74f8fbd`, the two merges 
 4. **Shear plus `diag(S)` doesn't lift the model block on the coarse default** [P]. `κ⁺` of `diag(S)^−½ S diag(S)^−½` is 9.7e9, the same as `μ`'s 9.9e9. `H_zz` is a poor proxy for `diag(S)` there: `corr(log H_zz, log diag S)` = 0.09 at `c₀`, 0.69 at the truth. On the 28²–77² family the shear gains about 10× over the exact block-diagonal bound (9e4 against 9e5) and holds at the truth (stale `diag S`). On tier 0 it reaches κ⁺ ≈ 230 while fresh (Woodbury: 2.8e3), but only 1.7× better than Woodbury at a 3000 m/s ring. It can't touch #98's error, which lies in `null(S)` (result 1).
 5. **λ̃₀ on the current default: 2.2e-3, 4.0e-4 and 5.1e-5 at 40, 80 and 160 kHz (2 mm); within 1–20% at 1 mm** [P]. λ̃₀ falls about `f^−2.5` to `f^−3`. At 80 kHz it is 1.9× JBP's 2.1e-4 on the old default. Across shots it varies by 1.14–1.33×. So a fixed `w_d/w_p` drifts by 44× across 40–160 kHz, well past PW's 3× threshold for option 3 (§6).
 
-**Recommendation.** **Candidate 2, the data-term Woodbury factor, becomes a feature ticket, plus an experiment on #128.** It is exact at `c₀`, beats every other candidate there and at record 0002's final model, and nearly ties the best shift at the true model, without the shift's cost at `c₀`. Its gain grows with frequency, because λ̃₀ falls. Two caveats go into the ticket:
+**Recommendation.** **Candidate 2, the data-term Woodbury factor, becomes a feature ticket (#207), plus an experiment on #128 (#208).** It is exact at `c₀`, beats every other candidate there and at record 0002's final model, and nearly ties the best shift at the true model, without the shift's cost at `c₀`. Its gain grows with frequency, because λ̃₀ falls. Two caveats go into the ticket:
 
 - **#80 can erase most of its value.** If #80 moves `w_d` to 1e-2–1e-3, as PW predicts, the 80 kHz outliers drop to about 25 and 3.5. The test should run at the `w_d` #80 picks, or across two values.
 - **It doesn't address result 1 or staleness.** The skull's moved cells still give κ 1e4–2e4. Refresh (candidate 4) is the follow-on, not the shift.
@@ -65,18 +65,13 @@ Not as JBP §8 planned:
 | Problem / state | n_z | rank(S) | null | μ_max | #μ > 1e-2 | #μ > 1e-4 | κ⁺(μ) | κ⁺ exact block | κ⁺ shear + diag S (fresh / c₀) | H_zz max/min | corr(log H_zz, log diag S) |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 20² overdensity, a | 400 | 63 | 337 | 0.41 | 27 | 56 | 1.2e5 | 1.1e6 | 8.2e4 / 8.2e4 | 849 | 0.95 |
-| 20² overdensity, b | 400 | 63 | 337 | 0.34 | 25 | 56 | 1.1e5 | 1.3e6 | 9.9e4 / 8.4e4 | 839 | 0.97 |
-| 39² overdensity, a | 1521 | 63 | 1458 | 0.39 | 27 | 56 | 9.1e4 | 9.4e5 | 8.9e4 / 8.9e4 | 1.3e4 | 0.95 |
-| 39² overdensity, b | 1521 | 63 | 1458 | 0.34 | 26 | 55 | 8.7e4 | 1.0e6 | 1.1e5 / 8.6e4 | 1.3e4 | 0.96 |
-| 39² ring, b | 1521 | 63 | 1458 | 0.32 | 23 | 54 | 9.2e4 | 1.2e6 | 1.3e5 / 9.9e4 | 9.3e4 | 0.96 |
 | 77² overdensity, a | 5929 | 63 | 5866 | 0.42 | 28 | 57 | 8.0e4 | 7.7e5 | 9.9e4 / 9.9e4 | 2.2e5 | 0.94 |
 | 77² overdensity, b | 5929 | 63 | 5866 | 0.36 | 27 | 56 | 7.8e4 | 8.6e5 | 1.2e5 / 9.8e4 | 2.1e5 | 0.95 |
-| 77² ring, b | 5929 | 63 | 5866 | 0.34 | 25 | 56 | 8.0e4 | 9.3e5 | 1.5e5 / 1.1e5 | 1.5e6 | 0.98 |
 | coarse default, a | 3969 | 3519 | 450 | 0.63 | 1811 | 2418 | 9.9e9 | 6.3e10 | 9.7e9 / 9.7e9 | 19 | 0.09 |
 | coarse default, b | 3969 | 3457 | 512 | 0.62 | 1285 | 2298 | 9.9e9 | 6.4e10 | 9.9e9 / 1.0e10 | 418 | 0.69 |
 | coarse default, c (0002 final) | 3969 | 3490 | 479 | 0.62 | 1473 | 2359 | 9.8e9 | 6.3e10 | 9.9e9 / 9.9e9 | 56 | 0.23 |
 
-Rank at relative 1e-10 of `μ_max`. "Exact block" is `(1+√(1−μ_min))/(1−√(1−μ_min))` over the nonzero `μ`, the best any block-diagonal `M` can do; restricted to `μ > 1e-2` it is 340–390 everywhere. "Shear + diag S" is the model block of an exact shear with `s = √(2a/diag S)`, `diag S` fresh or from `c₀` (stale). Ring at state a is within 6% of overdensity's (same `c₀`, different velocity bounds).
+Rank at relative 1e-10 of `μ_max`. "Exact block" is `(1+√(1−μ_min))/(1−√(1−μ_min))` over the nonzero `μ`, the best any block-diagonal `M` can do; restricted to `μ > 1e-2` it is 340–390 everywhere. "Shear + diag S" is the model block of an exact shear with `s = √(2a/diag S)`, `diag S` fresh or from `c₀` (stale). Ring at state a is within 6% of overdensity's (same `c₀`, different velocity bounds). Cut rows (20² b, all 39², 77² ring b) match the kept rows' rank, μ counts and κ⁺ columns to within 1.6×; only `H_zz` max/min grows with grid and contrast (to 1.5e6 at the 77² ring). They are in `results/t1_*.jsonl`; `summarise.py` prints them.
 
 Reading [P, I]:
 
@@ -89,17 +84,12 @@ Reading [P, I]:
 | Problem / state | moved nodes | bd_now κ⁺ (n > 2) | wood κ⁺ (n > 2) | shift +0.1 | shift −0.1 | shift +0.2 | data outliers per shot, max (median shot) |
 |---|---|---|---|---|---|---|---|
 | 39² overdensity, a | 0 | 37 (7) | 1 (0) | 43 | 66 | 47 | 33 |
-| 39² overdensity, b | 261 | 39 (7) | 1.7 (0) | 43 | 67 | 47 | 32 |
-| 39² ring, a | 0 | 44 (7) | 1 (0) | 51 | 81 | 56 | 39 |
 | 39² ring, b | 148 | 103 (155) | 40 (148) | 100 | 151 | 116 | 35 |
-| 77² overdensity, a (Lanczos) | 0 | 35 | — | 40 | 62 | 44 | 32 |
-| 77² ring, b (Lanczos) | 576 | 108 | — | 99 | 156 | 111 | 34 |
 | coarse default, a | 0 | 2.6e3 (75) | 1 (0) | 8.1e3 | 2.0e7 | 1.1e4 | 2.9e3 |
 | coarse default, b | 1457 | 1.0e5 (343) | 2.2e4 (268) | 2.3e4 | 1.2e8 | 1.7e4 | 2.9e3 |
-| coarse default, b0002 | 1436 | 6.7e4 (232) | 1.4e4 (157) | 1.6e4 | 7.8e7 | 1.3e4 | 2.8e3 |
 | coarse default, c | 6241 | 4.9e4 (315) | 1.8e3 (240) | 1.3e4 | 5.5e7 | 1.2e4 | 3.0e3 |
 
-`n > 2`: eigenvalues above twice the bulk (dense only). Woodbury's Lanczos form wasn't built. Moved nodes count full-grid nodes whose `k` differs from `c₀`'s. The number of nonzero rows of `A(c) − A(c₀)`, which is `rank(A(c)A(c₀)⁻¹ − I)` here, equals it in every case.
+`n > 2`: eigenvalues above twice the bulk (dense only). Cut rows (39² overdensity b, 39² ring a, the 77² Lanczos rows, coarse b0002 against record 0002's own truth) are in `results/t1_*.jsonl`. Woodbury's Lanczos form wasn't built. Moved nodes count full-grid nodes whose `k` differs from `c₀`'s. The number of nonzero rows of `A(c) − A(c₀)`, which is `rank(A(c)A(c₀)⁻¹ − I)` here, equals it in every case.
 
 Reading [P, I]:
 
@@ -221,3 +211,4 @@ Reading [P, I]:
 - `tier1.py family N_INT PML N_TR | coarse | lamtilde H_MM` → `results/t1_*.jsonl`, `results/lamtilde_*.jsonl`.
 - `case3_split.py unit 1000`: #98's split → `results/case3_unit.jsonl`.
 - `summarise.py`: tables from the tier-1 JSON lines.
+- `summarise0.py`: tables from the tier-0 JSON lines.
