@@ -6,7 +6,7 @@ Domain terms follow `GLOSSARY.md`: **Model block**, **Wavefield block**, **Initi
 
 Provenance tags:
 
-- **[P]**: measured in a scratch run in this session (scripts under `research/scratch/`, uncommitted when run). It indicates, it does not establish. Under the glossary's rule for scratch runs, no experiment record may cite it.
+- **[P]**: measured in a scratch run in this session (scripts under `research/scratch/` at tag [`scratch/97`](https://github.com/Commit2Cosmos/Transcranial-Ultrasound-ODIL/tree/scratch/97/research/scratch), not on `main`; uncommitted when run). It indicates, it does not establish. Under the glossary's rule for scratch runs, no experiment record may cite it.
 - **[R]**: read from this repo's code, issues or research notes.
 - **[S]**: established by a source, here only van Leeuwen & Herrmann 2016 as JBP reports it.
 - **[I]**: my own inference.
@@ -102,7 +102,7 @@ Not fully. At `w_d` = 1, the unit seam's c error after 200 iterations is 1.25% a
 
 ## Reproduction
 
-Repo sha `5b3b236` (branch `research/data-weight-sweep` adds only this note and the two scripts). float64, CPU, `uv run`, inverse crime, regulariser off, `model_preconditioner: none`, `wavefield_preconditioner: none`. Every invocation ran alone. #185 forbids parallel runs, and the one accidental overlap (two copies of the deterministic Schur script, unit seam) affected only wall time, which isn't reported for that script.
+Repo sha `5b3b236` (branch `research/data-weight-sweep` adds only this note and the two scripts). The scripts are kept at tag `scratch/97`; check it out to run them. float64, CPU, `uv run`, inverse crime, regulariser off, `model_preconditioner: none`, `wavefield_preconditioner: none`. Every invocation ran alone. #185 forbids parallel runs, and the one accidental overlap (two copies of the deterministic Schur script, unit seam) affected only wall time, which isn't reported for that script.
 
 ```
 uv run python research/scratch/data_weight_sweep.py unit 0.1 1 10 100 1000 10000

@@ -8,7 +8,7 @@ Domain terms follow `GLOSSARY.md`: **Wavefield block**, **Model block**, **Initi
 
 Provenance tags:
 
-- **[P]**: measured in a scratch run in this session (scripts in `research/scratch/`, JSON lines in `research/scratch/results/`). It indicates, it doesn't establish. Under the glossary's rule for scratch runs, no experiment record may cite it.
+- **[P]**: measured in a scratch run in this session (scripts and JSON lines under `research/scratch/` at tag [`scratch/131`](https://github.com/Commit2Cosmos/Transcranial-Ultrasound-ODIL/tree/scratch/131/research/scratch), not on `main`). It indicates, it doesn't establish. Under the glossary's rule for scratch runs, no experiment record may cite it.
 - **[R]**: read from this repo's code, issues or research notes.
 - **[I]**: my own inference.
 
@@ -71,7 +71,7 @@ Not as JBP §8 planned:
 | coarse default, b | 3969 | 3457 | 512 | 0.62 | 1285 | 2298 | 9.9e9 | 6.4e10 | 9.9e9 / 1.0e10 | 418 | 0.69 |
 | coarse default, c (0002 final) | 3969 | 3490 | 479 | 0.62 | 1473 | 2359 | 9.8e9 | 6.3e10 | 9.9e9 / 9.9e9 | 56 | 0.23 |
 
-Rank at relative 1e-10 of `μ_max`. "Exact block" is `(1+√(1−μ_min))/(1−√(1−μ_min))` over the nonzero `μ`, the best any block-diagonal `M` can do; restricted to `μ > 1e-2` it is 340–390 everywhere. "Shear + diag S" is the model block of an exact shear with `s = √(2a/diag S)`, `diag S` fresh or from `c₀` (stale). Ring at state a is within 6% of overdensity's (same `c₀`, different velocity bounds). Cut rows (20² b, all 39², 77² ring b) match the kept rows' rank, μ counts and κ⁺ columns to within 1.6×; only `H_zz` max/min grows with grid and contrast (to 1.5e6 at the 77² ring). They are in `results/t1_*.jsonl`; `summarise.py` prints them.
+Rank at relative 1e-10 of `μ_max`. "Exact block" is `(1+√(1−μ_min))/(1−√(1−μ_min))` over the nonzero `μ`, the best any block-diagonal `M` can do; restricted to `μ > 1e-2` it is 340–390 everywhere. "Shear + diag S" is the model block of an exact shear with `s = √(2a/diag S)`, `diag S` fresh or from `c₀` (stale). Ring at state a is within 6% of overdensity's (same `c₀`, different velocity bounds). Cut rows (20² b, all 39², 77² ring b) match the kept rows' rank, μ counts and κ⁺ columns to within 1.6×; only `H_zz` max/min grows with grid and contrast (to 1.5e6 at the 77² ring). They are in `results/t1_*.jsonl` at tag `scratch/131`; `summarise.py` prints them.
 
 Reading [P, I]:
 
@@ -89,7 +89,7 @@ Reading [P, I]:
 | coarse default, b | 1457 | 1.0e5 (343) | 2.2e4 (268) | 2.3e4 | 1.2e8 | 1.7e4 | 2.9e3 |
 | coarse default, c | 6241 | 4.9e4 (315) | 1.8e3 (240) | 1.3e4 | 5.5e7 | 1.2e4 | 3.0e3 |
 
-`n > 2`: eigenvalues above twice the bulk (dense only). Cut rows (39² overdensity b, 39² ring a, the 77² Lanczos rows, coarse b0002 against record 0002's own truth) are in `results/t1_*.jsonl`. Woodbury's Lanczos form wasn't built. Moved nodes count full-grid nodes whose `k` differs from `c₀`'s. The number of nonzero rows of `A(c) − A(c₀)`, which is `rank(A(c)A(c₀)⁻¹ − I)` here, equals it in every case.
+`n > 2`: eigenvalues above twice the bulk (dense only). Cut rows (39² overdensity b, 39² ring a, the 77² Lanczos rows, coarse b0002 against record 0002's own truth) are in `results/t1_*.jsonl` at tag `scratch/131`. Woodbury's Lanczos form wasn't built. Moved nodes count full-grid nodes whose `k` differs from `c₀`'s. The number of nonzero rows of `A(c) − A(c₀)`, which is `rank(A(c)A(c₀)⁻¹ − I)` here, equals it in every case.
 
 Reading [P, I]:
 
@@ -204,7 +204,7 @@ Reading [P, I]:
 
 ## Scripts
 
-`research/scratch/` (run with `uv run python research/scratch/<script>`):
+`research/scratch/` at tag [`scratch/131`](https://github.com/Commit2Cosmos/Transcranial-Ultrasound-ODIL/tree/scratch/131/research/scratch), not on `main`. Check the tag out and run `uv run python research/scratch/<script>`:
 
 - `jsm.py`: closed-form blocks (`Setting`), `μ` and spectrum summaries, matrix-free wavefield block.
 - `tier0.py N_TR`: dense autograd Hessians, every `M`, error projection → `results/tier0_4.jsonl`.

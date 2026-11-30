@@ -23,6 +23,10 @@ A PR the reviewer has nothing left to ask of: it meets every criterion below. Th
 
 Give a yes or no, then each failed criterion by number with `file:line` evidence. Check CI and conflict status live with `gh pr checks` and `gh pr view --json mergeable`; do not assume them. Any failed criterion is a no: there is no "mostly" or "yes, with nits".
 
+## Scratch code in research PRs
+
+Scratch scripts and their raw results behind a `research/` note are not merged. Tag the commit they ran on as `scratch/<issue>`, push the tag, and link the note to the scripts at that tag. The note's tables carry the numbers. Scratch code on `main` would rot as the code it imports changes, and a tag pins it to the operator it measured.
+
 ## Thin docs
 
 Code is the source of truth for how it works. Docstrings and comments exist to help a reader find the right code, not to repeat it.
