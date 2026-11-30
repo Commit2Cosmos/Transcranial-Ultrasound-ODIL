@@ -96,6 +96,10 @@ class VelocityModel:
         ``c = c_water + alpha * G_σ(c_perfect - c_water)``; ``skull_sigma``
         >= 0 is ``σ`` in m (``0`` a sharp rim).
         """
+        if profile not in PROFILES:
+            raise ValueError(
+                f"Unknown velocity profile {profile!r}, use one of {list(PROFILES)}"
+            )
         self.grid = grid
         self.profile = profile
         self.base = base

@@ -149,7 +149,7 @@ def _model_columns(c, problem: ProblemArrays) -> dict:
 
 
 def _assert_model_columns(row: dict, expected: dict) -> None:
-    # The saved arrays are float32: <= 1e-4 m/s from the float64 c the tape saw.
+    # The saved arrays are float32, ~1e-4 m/s off the float64 c the tape saw.
     for key, value in expected.items():
         np.testing.assert_allclose(row[key], value, rtol=0, atol=1e-3, err_msg=key)
 

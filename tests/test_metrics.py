@@ -224,7 +224,7 @@ def test_ssim_full_grid_mask_and_interior_shaped_mask_agree(ssim_grid):
 
 @pytest.mark.parametrize(
     "as_mask",
-    [lambda m: torch.from_numpy(m), lambda m: m.astype(np.int64)],
+    [torch.from_numpy, lambda m: m.astype(np.int64)],
     ids=["torch_bool", "int"],
 )
 def test_ssim_mask_as_a_tensor_or_ints_scores_as_the_bool_mask(ssim_grid, as_mask):
