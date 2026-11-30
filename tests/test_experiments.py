@@ -285,7 +285,7 @@ def test_under_resolved_bound_is_one_grid_spacing(h_frac, warns):
 
 
 @pytest.mark.parametrize(
-    "shape, extent, h",
+    "shape, extent, expected_h",
     [
         # dx = 0.3 m / 100 = 3 mm, dy = 0.1 m / 50 = 2 mm
         ([101, 51], [[-0.05, 0.25], [0.02, 0.12]], 3e-3),
@@ -293,9 +293,11 @@ def test_under_resolved_bound_is_one_grid_spacing(h_frac, warns):
         ([51, 101], [[0.02, 0.12], [-0.05, 0.25]], 3e-3),
     ],
 )
-def test_grid_spacing_is_the_coarser_axis_of_a_non_square_grid(shape, extent, h):
+def test_grid_spacing_is_the_coarser_axis_of_a_non_square_grid(
+    shape, extent, expected_h
+):
     cfg = resolve_config({"grid": {"interior_shape": shape, "interior_extent": extent}})
-    assert grid_spacing(cfg) == pytest.approx(h, rel=1e-12, abs=0)
+    assert grid_spacing(cfg) == pytest.approx(expected_h, rel=1e-12, abs=0)
 
 
 @pytest.mark.parametrize("thickness, warns", [(4.0e-3, True), (4.1e-3, False)])

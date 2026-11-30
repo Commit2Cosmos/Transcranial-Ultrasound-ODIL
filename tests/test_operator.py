@@ -395,8 +395,7 @@ def test_helmholtz_solver_solve_smoke(tiny_setup):
 @pytest.mark.parametrize("damping_scale", [1.0, 1.7])
 def test_helmholtz_solve_satisfies_the_unweighted_pml_equation(damping_scale):
     """Row weighting leaves the solution alone: it solves the conservative
-    stretched form, PML damped by ``damping_scale``, with the geometry's own
-    source field."""
+    stretched form with the geometry's own source field."""
     grid = _make_grid(pml_width=3, dtype=torch.float64)
     vm = make_model(grid)
     source = make_source(grid, kind="ricker", f0=8e4)

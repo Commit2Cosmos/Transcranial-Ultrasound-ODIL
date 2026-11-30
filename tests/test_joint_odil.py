@@ -93,8 +93,6 @@ def test_latent_dm_dz_matches_autograd_with_a_z_scale():
 
 
 def test_latent_clips_both_velocity_bounds_to_the_same_finite_logit():
-    """z_of_c at c_min and c_max is finite and symmetric: the logit clip applies
-    at both ends."""
     latent = SlownessLatent(m_min=1 / C_MAX**2, m_max=1 / C_MIN**2, logit_clip=1e-6)
     z = latent.z_of_c(torch.tensor([C_MIN, C_MAX], dtype=torch.float64))
     assert torch.isfinite(z).all()
@@ -102,7 +100,6 @@ def test_latent_clips_both_velocity_bounds_to_the_same_finite_logit():
 
 
 def test_joint_latent_spans_the_grid_velocity_bounds(truth_problem):
-    """The optimiser's latent maps saturated z to the grid's c_min and c_max."""
     opt = _make_optimiser(truth_problem.band)
     c = opt.latent.c_of_z(torch.tensor([50.0, -50.0], dtype=torch.float64))
     torch.testing.assert_close(
