@@ -126,6 +126,10 @@ The part of the objective that penalises the mismatch between the wavefield at t
 How much the data term counts each trace's misfit relative to the other traces. Separate from the data weight, which balances the data term against the other terms.
 _Avoid_: data normalisation
 
+**Relative PDE weight**:
+The PDE term's weight measured against how strongly a PDE residual shows up at the receivers, written λ̃. At 1 the two terms are balanced; below 1 the PDE is weak and the wavefield bends to fit the data. A fixed pair of weights gives a different relative PDE weight in each frequency band.
+_Avoid_: penalty parameter, lambda
+
 **Regularisation term**:
 The part of the objective that penalises roughness of the velocity model, averaged over the interior in dimensionless units so that its size does not depend on the grid resolution.
 _Avoid_: penalty, smoothing term
