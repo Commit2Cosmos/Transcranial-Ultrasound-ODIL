@@ -35,6 +35,8 @@ def probe(
     Returns the exit code: ``0`` the probe completed, ``1`` it failed or was
     interrupted, ``2`` it could not start (a spec or config error).
     """
+    from odil_wave.device import DeviceUnavailableError, resolve_device
+
     from .rundir import new_run_directory
     from .runner import run_inverse
 
@@ -48,11 +50,12 @@ def probe(
         return 2
     out = root / "outputs" / "probes" / time.strftime("%y%m%d-%H%M%S")
     try:
+        resolve_device(config.runtime.device)
         # A scratch run directory: the tree may be dirty, and its git.diff
         # stays with the probe.
         run_directory = new_run_directory(scratch=True, out=out, repo_root=root)
         result = run_inverse(config, run_directory)
-    except (ConfigError, RunStartError) as exc:
+    except (ConfigError, DeviceUnavailableError, RunStartError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     if result.status != "completed":

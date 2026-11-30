@@ -248,14 +248,16 @@ def main(argv: Optional[List[str]] = None, *, repo_root: Optional[Path] = None) 
         print("\n[dry-run] configuration is valid; no artifacts written.")
         return 0
 
+    from odil_wave.device import DeviceUnavailableError, resolve_device
     from odil_wave.experiment.rundir import RunStartError, new_run_directory
     from odil_wave.experiment.runner import run_inverse
 
     try:
+        resolve_device(cfg.runtime.device)
         run_directory = new_run_directory(
             scratch=args.scratch, out=args.out, repo_root=repo_root
         )
-    except RunStartError as exc:
+    except (DeviceUnavailableError, RunStartError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 

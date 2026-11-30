@@ -1,4 +1,4 @@
-"""Environment capture, seeding, and device resolution.
+"""Environment capture and seeding.
 
 Everything here is best-effort and side-effect-light: capturing metadata must
 never fail a run. ``torch`` is imported lazily so ``--dry-run`` can summarise a
@@ -40,31 +40,6 @@ def seed_everything(seed: int, deterministic: bool = False) -> Dict[str, Any]:
         except Exception as exc:  # pragma: no cover - platform dependent
             record["deterministic_error"] = repr(exc)
     return record
-
-
-def resolve_device(name: str):
-    """Resolve a device string to a ``torch.device`` with CPU fallback.
-
-    ``Grid`` also guards against unavailable accelerators; this mirrors that so
-    metadata records the *resolved* device.
-    """
-    import warnings
-
-    import torch
-
-    req = str(name).strip().lower()
-    if req.startswith("cuda"):
-        if torch.cuda.is_available():
-            return torch.device(req)
-        warnings.warn("CUDA requested but not available; using CPU.", RuntimeWarning)
-        return torch.device("cpu")
-    if req == "mps":
-        mps = getattr(torch.backends, "mps", None)
-        if mps is not None and mps.is_available():
-            return torch.device("mps")
-        warnings.warn("MPS requested but not available; using CPU.", RuntimeWarning)
-        return torch.device("cpu")
-    return torch.device("cpu")
 
 
 def platform_info() -> Dict[str, Any]:

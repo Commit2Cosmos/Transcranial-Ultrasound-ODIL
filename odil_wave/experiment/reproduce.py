@@ -115,11 +115,16 @@ def _spec_device(root: Path, commit: str, spec: str) -> str:
 
 
 def _target(root: Path, exp_id: str, device: str) -> Path:
-    """``outputs/experiments/<id>[_<device>]``, suffixed for cuda / mps by the
-    device the runs resolve to on this machine; it must not exist."""
-    from .envinfo import resolve_device
+    """``outputs/experiments/<id>[_<device>]``, suffixed for cuda / mps; it
+    must not exist, and the device must be available on this machine (the
+    recorded commit's code may predate refusing one that isn't)."""
+    from odil_wave.device import DeviceUnavailableError, resolve_device
 
-    target = experiment_path(root, exp_id, resolve_device(device).type).resolve()
+    try:
+        device_type = resolve_device(device).type
+    except DeviceUnavailableError as exc:
+        raise ReproduceError(str(exc)) from None
+    target = experiment_path(root, exp_id, device_type).resolve()
     if target.exists():
         raise ReproduceError(
             f"{target} already exists; --reproduce never overwrites a result "

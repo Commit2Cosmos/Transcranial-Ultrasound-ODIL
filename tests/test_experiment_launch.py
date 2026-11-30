@@ -136,6 +136,30 @@ def test_a_device_override_runs_every_run_on_that_device(git_repo, tmp_path):
         assert resolved["runtime"]["device"] == "cpu"
 
 
+@pytest.mark.usefixtures("no_cuda")
+def test_a_spec_device_this_machine_lacks_is_refused(git_repo, tmp_path, capsys):
+    baseline = deep_merge(BASELINE, {"runtime": {"device": "cuda"}})
+    spec = write_spec(git_repo, baseline=baseline)
+    exp = tmp_path / "exp"
+
+    assert (
+        main.main(["--experiment", str(spec), "--out", str(exp)], repo_root=git_repo)
+        == 2
+    )
+
+    assert "runtime.device=cpu" in capsys.readouterr().err
+    assert not exp.exists()
+
+
+@pytest.mark.usefixtures("no_cuda")
+def test_a_dry_run_accepts_a_device_this_machine_lacks(git_repo):
+    """A spec may be written on one machine and run on another."""
+    baseline = deep_merge(BASELINE, {"runtime": {"device": "cuda"}})
+    spec = write_spec(git_repo, baseline=baseline, commit=False)
+
+    assert dry_run(git_repo, spec) == 0
+
+
 def dry_run(repo: Path, spec: Path) -> int:
     return main.main(["--experiment", str(spec), "--dry-run"], repo_root=repo)
 
