@@ -1,10 +1,9 @@
-"""Device resolution, shared by :class:`~odil_wave.grid.Grid` and the runs.
+"""Device resolution: a device name to a ``torch.device`` this machine has.
 
-A run's config names its device but doesn't check it is present, so a spec
-written on one machine validates on another; the device is checked here, when
-a run starts or a Grid is built. An unavailable accelerator raises rather than
-falling back to the CPU: to run elsewhere, override the device
-(``-o runtime.device=cpu``).
+A run's config names its device without checking it is present, so a spec
+written on one machine validates on another. An unavailable accelerator
+raises rather than falling back to the CPU: to run elsewhere, override the
+device (``-o runtime.device=cpu``).
 """
 
 from __future__ import annotations

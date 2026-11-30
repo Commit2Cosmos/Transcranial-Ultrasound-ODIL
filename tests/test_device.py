@@ -9,9 +9,8 @@ from conftest import make_grid
 
 
 @pytest.fixture
-def no_accelerators(monkeypatch) -> None:
+def no_accelerators(no_cuda, monkeypatch) -> None:
     """Pretend this machine has neither CUDA nor MPS."""
-    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
     monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
 
 

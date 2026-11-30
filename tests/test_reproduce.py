@@ -214,10 +214,9 @@ def test_without_an_override_the_target_follows_the_specs_device(recorded):
     assert stub_call(recorded)["argv"] == ["--experiment", SPEC, "--out", str(target)]
 
 
+@pytest.mark.usefixtures("no_cuda")
 @pytest.mark.parametrize("baseline_device", ["cuda"])
-def test_a_spec_device_this_machine_lacks_is_refused(recorded, monkeypatch, capsys):
-    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
-
+def test_a_spec_device_this_machine_lacks_is_refused(recorded, capsys):
     assert reproduce(recorded) == 2
 
     assert "runtime.device=cpu" in capsys.readouterr().err

@@ -12,7 +12,6 @@ import socket
 from pathlib import Path
 
 import pytest
-import torch
 import yaml
 
 import main
@@ -135,11 +134,6 @@ def test_a_device_override_runs_every_run_on_that_device(git_repo, tmp_path):
     for run in (exp / "runs").iterdir():
         resolved = yaml.safe_load((run / "config_resolved.yaml").read_text())
         assert resolved["runtime"]["device"] == "cpu"
-
-
-@pytest.fixture
-def no_cuda(monkeypatch) -> None:
-    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
 
 
 @pytest.mark.usefixtures("no_cuda")

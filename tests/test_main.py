@@ -7,7 +7,6 @@ import sys
 from pathlib import Path
 
 import pytest
-import torch
 import yaml
 
 from odil_wave.experiment import load_config_file, resolve_config
@@ -150,10 +149,10 @@ def test_missing_config_file_raises(tmp_path):
         main.main(["--config", str(missing), "--dry-run"])
 
 
+@pytest.mark.usefixtures("no_cuda")
 def test_a_device_this_machine_lacks_is_refused(
-    run_config_file, tmp_path, git_repo, monkeypatch, capsys
+    run_config_file, tmp_path, git_repo, capsys
 ):
-    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
     out = tmp_path / "run"
     argv = ["--config", str(run_config_file), "-o", "runtime.device=cuda"]
 
@@ -161,5 +160,11 @@ def test_a_device_this_machine_lacks_is_refused(
 
     assert "runtime.device=cpu" in capsys.readouterr().err
     assert not out.exists()
-    # The config itself is device-agnostic: it may be for another machine.
+
+
+@pytest.mark.usefixtures("no_cuda")
+def test_a_dry_run_accepts_a_device_this_machine_lacks(run_config_file):
+    """A config may be written on one machine and run on another."""
+    argv = ["--config", str(run_config_file), "-o", "runtime.device=cuda"]
+
     assert main.main([*argv, "--dry-run"]) == 0

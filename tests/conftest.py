@@ -268,3 +268,9 @@ def wave_stack() -> SimpleNamespace:
         sources=sources,
         obs_traces=obs_traces,
     )
+
+
+@pytest.fixture
+def no_cuda(monkeypatch) -> None:
+    """Pretend this machine has no CUDA device."""
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
