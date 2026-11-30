@@ -20,12 +20,11 @@ from conftest import F0, make_geometry, make_grid, make_model, make_source
 PDE_WEIGHT = 2.5
 
 
-def _band(space_order, interior_shape=(10, 10), **grid) -> SimpleNamespace:
-    """A 3-shot, two-frequency band on a homogeneous model (10x10 interior by
-    default; ``grid`` overrides go to ``make_grid``), with its Helmholtz solve
-    and factors, ``u_ref`` (interior RMS per shot and frequency) and the PDE
-    scaling the solver derives from them."""
-    g = make_grid(interior_shape=interior_shape, **grid)
+def _band(space_order, **grid) -> SimpleNamespace:
+    """A 3-shot, two-frequency band on a homogeneous model, with its Helmholtz
+    solve and factors, ``u_ref`` (interior RMS per shot and frequency) and the
+    PDE scaling the solver derives from them."""
+    g = make_grid(**{"interior_shape": (10, 10), **grid})
     fs = FrequencySelection.from_frequencies(g, [30e3, F0])
     geom = make_geometry(g, make_source(g), fs, n_transducers=3)
     wf = Wavefield(g, fs, velocity_model=make_model(g))
@@ -125,10 +124,11 @@ def test_warm_start_maps_to_the_scaled_source_and_back():
 def test_identity_curvature_matches_the_autograd_hessian_diagonal(space_order, part):
     """Without a preconditioner, pde_curvature is the Hessian diagonal of the
     weighted PDE term w.r.t. v_re (and v_im), at every node of both
-    frequencies, PML and the reflect boundary included. The dense Hessian is
-    (nodes x shots x frequencies)^2, so the grid is shrunk to a 6x6 interior
-    in a 3-node PML: still wider than the 4th-order stencil's half-width."""
-    band = _band(space_order, interior_shape=(6, 6), pml_width=3)
+    frequencies, PML and the reflect boundary included."""
+    # The dense Hessian is (nodes x shots x frequencies)^2, so: the smallest
+    # grid whose PML spans the 4th-order PML stencil's reach and whose interior
+    # still has nodes beyond it.
+    band = _band(space_order, interior_shape=(8, 8), pml_width=3)
     H_vv = _wavefield(band, "none").pde_curvature()
     g = band.grid
     assert H_vv.shape == (3, 2, g.nx, g.ny)

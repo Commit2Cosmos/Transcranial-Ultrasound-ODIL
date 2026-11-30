@@ -21,8 +21,8 @@ jobs:
         run: uv sync --locked
 
       - name: Run tests
-        # One torch/BLAS thread per xdist worker: 4 workers each using every
-        # core oversubscribe the 4-vCPU runner (#214).
+        # One torch/BLAS thread per xdist worker: workers each using every
+        # core oversubscribe the runner (#214).
         env:
           OMP_NUM_THREADS: "1"
         run: uv run pytest tests/ -q -n auto --durations=15
