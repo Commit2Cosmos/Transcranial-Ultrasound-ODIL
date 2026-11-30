@@ -13,13 +13,14 @@ Only interior cells and edges count: the PML velocity is not a model unknown.
 """
 
 import math
-from typing import Literal
+from typing import Literal, get_args
 
 import torch
 
 from odil_wave.grid import Grid
 
 RegKind = Literal["tikhonov", "tv_aniso", "tv_iso"]
+REG_KINDS = get_args(RegKind)
 
 
 def _edge_mean(f: torch.Tensor, dim: int) -> torch.Tensor:
@@ -42,7 +43,7 @@ class Regulariser:
         squared dimensionless gradient: ``sqrt(eps)`` is a contrast of
         ``sqrt(eps) * c0`` across ``L0``.
         """
-        if kind not in ("tikhonov", "tv_aniso", "tv_iso"):
+        if kind not in REG_KINDS:
             raise ValueError(f"Unknown regulariser kind: {kind!r}")
         if not eps > 0:
             raise ValueError(f"eps must be > 0, got {eps}")

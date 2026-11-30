@@ -22,6 +22,7 @@ FD2_COEFFS: dict[int, tuple[float, tuple[float, ...]]] = {
         (5.0 / 3.0, -5.0 / 21.0, 5.0 / 126.0, -5.0 / 1008.0, 1.0 / 3150.0),
     ),
 }
+SPACE_ORDERS = tuple(FD2_COEFFS)
 
 
 # 1D staggered FD coefficients for du/dx between nodes, by space order: offsets

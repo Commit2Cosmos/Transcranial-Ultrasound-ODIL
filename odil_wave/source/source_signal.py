@@ -8,6 +8,9 @@ import matplotlib.pyplot as plt
 from odil_wave.grid import Grid
 from odil_wave.plot_utils import frequency_scale, time_scale
 
+SOURCE_KINDS = ("tone_burst", "ricker")
+ENVELOPES = ("gaussian", "rectangular")
+
 
 class SourceSignal:
     """Temporal source waveform s(t) for an ODIL shot."""
@@ -41,14 +44,14 @@ class SourceSignal:
         self.envelope = envelope
         self.t_start = t_start
 
+        if kind not in SOURCE_KINDS:
+            raise ValueError(
+                f"Unknown source kind '{kind}', use one of {list(SOURCE_KINDS)}"
+            )
         if kind == "ricker":
             self._signal = self._ricker(grid.t)
-        elif kind == "tone_burst":
-            self._signal = self._tone_burst()
         else:
-            raise ValueError(
-                f"Unknown source kind '{kind}'. Use 'ricker' or 'tone_burst'."
-            )
+            self._signal = self._tone_burst()
 
     def _ricker(self, t: torch.Tensor) -> torch.Tensor:
         arg = (math.pi * self.f0 * (t - self.t_centre)) ** 2
@@ -65,10 +68,10 @@ class SourceSignal:
                 f"{self.t_start:g} s does not fit the grid's time axis "
                 f"[0, {self.grid.t_max:g}] s"
             )
-        if self.envelope not in ("gaussian", "rectangular"):
+        if self.envelope not in ENVELOPES:
             raise ValueError(
                 f"envelope '{self.envelope}' not supported, "
-                "use 'gaussian' or 'rectangular'"
+                f"use one of {list(ENVELOPES)}"
             )
 
         t = np.arange(self.grid.nt) * float(self.grid.dt) - self.t_start

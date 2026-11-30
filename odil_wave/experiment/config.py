@@ -42,6 +42,14 @@ from odil_wave import (
     WaveEquation,
 )
 from odil_wave.defaults import library_default
+from odil_wave.loss import REG_KINDS
+from odil_wave.models import PROFILES, SHEPP_LOGAN_PROFILES
+from odil_wave.operator import SPACE_ORDERS
+from odil_wave.optimisation.preconditioners import (
+    MODEL_PRECONDITIONERS,
+    WAVEFIELD_PRECONDITIONERS,
+)
+from odil_wave.source import ENVELOPES, SOURCE_KINDS
 from odil_wave.grid import TIME_SYMBOLS, FrequencySelection
 from odil_wave.models.shepp_logan import SheppLogan
 
@@ -417,10 +425,6 @@ def ssim_window_size(sigma: float) -> int:
     return 2 * int(3.5 * float(sigma) + 0.5) + 1
 
 
-# Truth profiles that define a brain and a skull region.
-_REGION_PROFILES = ("shepp_logan", "shepp_logan_skull")
-
-
 @dataclass(frozen=True)
 class MetricsCfg:
     """Per-iteration metric settings.
@@ -632,19 +636,9 @@ def apply_overrides(
     return out
 
 
-# Accepted values of the enum-like fields, mirroring the library (checked by
-# tests/test_config_mirrors.py): WaveEquation's stencil orders, the Regulariser
-# kinds, the SourceSignal kinds / envelopes and the VelocityModel profiles /
-# profile kwargs.
-_SPACE_ORDERS = (2, 4, 6, 8, 10)
+# Accepted values of the enum-like fields the library does not define.
 _LINE_SEARCHES = ("strong_wolfe", None)
-_MODEL_PRECONDITIONERS = ("none", "pde_diagonal")
-_WAVEFIELD_PRECONDITIONERS = ("none", "initial_model")
-_REGULARISERS = ("tv_iso", "tikhonov", "tv_aniso")
-_SOURCE_KINDS = ("tone_burst", "ricker")
-_ENVELOPES = ("gaussian", "rectangular")
 _OBSERVATION_MODES = ("inverse_crime", "independent")
-_PROFILES = ("homogeneous", "overdensity", "shepp_logan", "shepp_logan_skull")
 # Profile kwargs accepted in ``truth.extra`` / ``init.extra``.
 _EXTRA_KEYS = (
     "radius",
@@ -720,9 +714,9 @@ def validate_config(cfg: "RunConfig") -> List[str]:
             f"acquisition.sigma_s must be a length > 0 in metres, got {sigma!r}"
         )
 
-    if cfg.grid.space_order not in _SPACE_ORDERS:
+    if cfg.grid.space_order not in SPACE_ORDERS:
         raise ConfigError(
-            f"grid.space_order must be one of {list(_SPACE_ORDERS)}, "
+            f"grid.space_order must be one of {list(SPACE_ORDERS)}, "
             f"got {cfg.grid.space_order!r}"
         )
     pml = cfg.pml
@@ -762,24 +756,24 @@ def validate_config(cfg: "RunConfig") -> List[str]:
             raise ConfigError(f"loss.weights.{key} must be >= 0, got {val}")
     if float(weights["data"]) <= 0:
         raise ConfigError(f"loss.weights.data must be > 0, got {weights['data']}")
-    if opt.model_preconditioner not in _MODEL_PRECONDITIONERS:
+    if opt.model_preconditioner not in MODEL_PRECONDITIONERS:
         raise ConfigError(
             f"optimiser.model_preconditioner must be one of "
-            f"{list(_MODEL_PRECONDITIONERS)}, got {opt.model_preconditioner!r}"
+            f"{list(MODEL_PRECONDITIONERS)}, got {opt.model_preconditioner!r}"
         )
     if opt.model_preconditioner == "pde_diagonal" and float(weights["pde"]) <= 0:
         raise ConfigError(
             "optimiser.model_preconditioner 'pde_diagonal' needs "
             "loss.weights.pde > 0 (the model-block curvature comes from the PDE term)"
         )
-    if opt.wavefield_preconditioner not in _WAVEFIELD_PRECONDITIONERS:
+    if opt.wavefield_preconditioner not in WAVEFIELD_PRECONDITIONERS:
         raise ConfigError(
             f"optimiser.wavefield_preconditioner must be one of "
-            f"{list(_WAVEFIELD_PRECONDITIONERS)}, got {opt.wavefield_preconditioner!r}"
+            f"{list(WAVEFIELD_PRECONDITIONERS)}, got {opt.wavefield_preconditioner!r}"
         )
-    if loss.regulariser.name not in _REGULARISERS:
+    if loss.regulariser.name not in REG_KINDS:
         raise ConfigError(
-            f"loss.regulariser.name must be one of {list(_REGULARISERS)}, "
+            f"loss.regulariser.name must be one of {list(REG_KINDS)}, "
             f"got {loss.regulariser.name!r}"
         )
     if float(loss.regulariser.eps) <= 0:
@@ -788,10 +782,10 @@ def validate_config(cfg: "RunConfig") -> List[str]:
         )
 
     # The tape scores the brain and skull regions of the truth model.
-    if cfg.truth.profile not in _REGION_PROFILES:
+    if cfg.truth.profile not in SHEPP_LOGAN_PROFILES:
         raise ConfigError(
             f"truth.profile {cfg.truth.profile!r} has no brain or skull region "
-            f"for the tape's model-error metrics; use one of {list(_REGION_PROFILES)}"
+            f"for the tape's model-error metrics; use one of {list(SHEPP_LOGAN_PROFILES)}"
         )
     sigma = float(cfg.metrics.ssim.sigma)
     if sigma <= 0:
@@ -807,13 +801,13 @@ def validate_config(cfg: "RunConfig") -> List[str]:
     for label, model in (("truth", cfg.truth), ("init", cfg.init)):
         _validate_model_cfg(cfg, label, model, warnings)
 
-    if cfg.source.kind not in _SOURCE_KINDS:
+    if cfg.source.kind not in SOURCE_KINDS:
         raise ConfigError(
-            f"source.kind must be one of {list(_SOURCE_KINDS)}, got {cfg.source.kind!r}"
+            f"source.kind must be one of {list(SOURCE_KINDS)}, got {cfg.source.kind!r}"
         )
-    if cfg.source.envelope not in _ENVELOPES:
+    if cfg.source.envelope not in ENVELOPES:
         raise ConfigError(
-            f"source.envelope must be one of {list(_ENVELOPES)}, "
+            f"source.envelope must be one of {list(ENVELOPES)}, "
             f"got {cfg.source.envelope!r}"
         )
 
@@ -835,9 +829,9 @@ def _validate_observation(obs: "ObservationCfg") -> List[str]:
     r = obs.refine
     if isinstance(r, bool) or not isinstance(r, int) or r < 1 or r % 2 == 0:
         raise ConfigError(f"observation.refine must be an odd int >= 1, got {r!r}")
-    if obs.space_order not in _SPACE_ORDERS:
+    if obs.space_order not in SPACE_ORDERS:
         raise ConfigError(
-            f"observation.space_order must be one of {list(_SPACE_ORDERS)}, "
+            f"observation.space_order must be one of {list(SPACE_ORDERS)}, "
             f"got {obs.space_order!r}"
         )
     if obs.time_symbols not in TIME_SYMBOLS:
@@ -894,9 +888,9 @@ def _validate_model_cfg(
 ) -> None:
     """Validate the profile, skull knobs and ``extra`` kwargs of a truth or init
     ``model``."""
-    if model.profile not in _PROFILES:
+    if model.profile not in PROFILES:
         raise ConfigError(
-            f"{label}.profile must be one of {list(_PROFILES)}, got {model.profile!r}"
+            f"{label}.profile must be one of {list(PROFILES)}, got {model.profile!r}"
         )
     if model.skull_alpha < 0.0 or model.skull_alpha > 1.0:
         raise ConfigError(
@@ -908,7 +902,7 @@ def _validate_model_cfg(
     thickness = float(model.skull_thickness)
     if thickness <= 0.0:
         raise ConfigError(f"{label}.skull_thickness must be > 0 m; got {thickness}")
-    if model.profile in _REGION_PROFILES:
+    if model.profile in SHEPP_LOGAN_PROFILES:
         try:
             SheppLogan.in_interior(cfg.grid.interior_extent, model.scale, thickness)
         except ValueError as exc:
@@ -926,7 +920,7 @@ def _validate_model_cfg(
             f"{label}.profile={model.profile!r} ignores skull_alpha / "
             "skull_sigma (they apply only to shepp_logan_skull)."
         )
-    if model.profile in _REGION_PROFILES:
+    if model.profile in SHEPP_LOGAN_PROFILES:
         h = grid_spacing(cfg)
         if thickness < 2.0 * h:
             warnings.append(
