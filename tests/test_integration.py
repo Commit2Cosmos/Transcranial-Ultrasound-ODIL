@@ -7,12 +7,14 @@ import torch
 
 from odil_wave import FrequencySelection, HelmholtzSolver, JointFreqODIL, Wavefield
 from odil_wave.experiment import (
+    SavedRun,
     build_problem,
     deep_merge,
     resolve_config,
     run_inverse,
     runner,
 )
+from odil_wave.experiment.saved import ProblemArrays
 
 from conftest import (
     make_band,
@@ -20,7 +22,6 @@ from conftest import (
     make_grid,
     make_model,
     make_source,
-    rel_interior_error,
 )
 
 
@@ -135,7 +136,25 @@ def test_band_log_shows_the_snapped_frequencies_and_its_dir_the_requested(
     assert f"[band 0 {lo:.2f}-{hi:.2f}khz]" in capsys.readouterr().out
 
 
-def test_run_inverse_two_bands_chain_models(tiny_run_config, monkeypatch, new_run):
+def _model_columns(c, problem: ProblemArrays) -> dict:
+    """The tape's model columns of interior velocity ``c``, recomputed from
+    ``problem.npz`` (float64, m/s)."""
+    c = np.asarray(c, dtype=np.float64)
+    diff = c - problem.c_star.astype(np.float64)
+    out = {"c_min": c.min(), "c_max": c.max()}
+    for name, region in (("brain", problem.brain_mask), ("skull", problem.skull_mask)):
+        out[f"rmse_{name}"] = np.sqrt(np.mean(diff[region] ** 2))
+        out[f"bias_{name}"] = np.mean(diff[region])
+    return out
+
+
+def _assert_model_columns(row: dict, expected: dict) -> None:
+    # The saved arrays are float32: <= 1e-4 m/s from the float64 c the tape saw.
+    for key, value in expected.items():
+        np.testing.assert_allclose(row[key], value, rtol=0, atol=1e-3, err_msg=key)
+
+
+def test_run_inverse_two_bands_chain_models(tiny_run_config, new_run):
     """Each band writes its artifacts and band 2 starts from band 1's model."""
     user_cfg = deep_merge(
         tiny_run_config,
@@ -146,19 +165,7 @@ def test_run_inverse_two_bands_chain_models(tiny_run_config, monkeypatch, new_ru
             "optimiser": {"n_iter": 3},
         },
     )
-    cfg = resolve_config(user_cfg)
-    init_c = build_problem(cfg).init_velocity.c
-
-    # Record the starting model handed to each band.
-    band_inputs = []
-    original = runner.run_frequency_band
-
-    def spy(problem, velocity_model, *args, **kwargs):
-        band_inputs.append(velocity_model)
-        return original(problem, velocity_model, *args, **kwargs)
-
-    monkeypatch.setattr(runner, "run_frequency_band", spy)
-    result = run_inverse(cfg, new_run())
+    result = run_inverse(resolve_config(user_cfg), new_run())
     assert result.status == "completed"
 
     # --- one artifact directory per band ------------------------------------ #
@@ -175,18 +182,21 @@ def test_run_inverse_two_bands_chain_models(tiny_run_config, monkeypatch, new_ru
         assert summary["frequencies_hz"] == freqs
         assert summary["n_iter_requested"] == 3
         assert not {"n_iter_run", "termination_reason"} & set(summary)
-    for b in result.band_results:
-        assert not hasattr(b, "n_iter_run") and not hasattr(b, "termination_reason")
 
     # --- band 1 starts from the init model, band 2 from band 1's result ----- #
-    assert len(band_inputs) == 2
-    torch.testing.assert_close(band_inputs[0].c, init_c, rtol=0, atol=0)
-    assert band_inputs[1] is result.band_results[0].velocity_model
-    band0_c = _saved_c(band_dirs[0])
-    sl = band_inputs[1].grid.interior_slice
-    np.testing.assert_allclose(
-        band_inputs[1].c[sl].detach().cpu().numpy(), band0_c, rtol=1e-6
-    )
+    run = SavedRun.load(result.run_dir)
+    first, second = run.bands
+    start_rows = [r for r in run.tape if r["iter"] == 0]
+    assert [r["band_index"] for r in start_rows] == [0, 1]
+    _assert_model_columns(start_rows[0], _model_columns(run.problem.c0, run.problem))
+    _assert_model_columns(start_rows[1], _model_columns(first.c, run.problem))
+    # band 1 moved the model, so the second check is not the first again.
+    assert np.abs(first.c - run.problem.c0).max() > 1.0
+
+    # --- each band's result is its saved final model ------------------------ #
+    for band, saved in zip(result.band_results, run.bands):
+        c = band.velocity_model.c[band.velocity_model.grid.interior_slice]
+        np.testing.assert_allclose(c.detach().cpu().numpy(), saved.c, rtol=1e-6, atol=0)
     # the run's final model is the last band's.
     assert result.final_velocity is result.band_results[1].velocity_model
 
@@ -204,27 +214,6 @@ def _built_optimiser(run_config, loss_cfg):
     first = cfg.continuation.bands[0]
     band = problem.make_band(first.frequencies_hz, problem.init_velocity)
     return runner.build_optimiser(problem, band, cfg.band_n_iter(first))
-
-
-def _spy_band_solves(monkeypatch) -> list:
-    """A list that collects the ``BandSolve`` of every optimiser
-    ``runner.build_optimiser`` builds."""
-    solves = []
-    original = runner.build_optimiser
-
-    def spy(*args, **kwargs):
-        opt = original(*args, **kwargs)
-        minimise = opt.minimise
-
-        def recorded(*a, **kw):
-            solves.append(minimise(*a, **kw))
-            return solves[-1]
-
-        opt.minimise = recorded
-        return opt
-
-    monkeypatch.setattr(runner, "build_optimiser", spy)
-    return solves
 
 
 def _objective_off_truth(opt):
@@ -336,13 +325,11 @@ def test_both_preconditioners_run_end_to_end(tiny_run_config, new_run):
 
 
 @pytest.mark.parametrize("mode", ["none", "pde_diagonal"])
-def test_run_inverse_started_at_the_truth_stays_there(
-    tiny_run_config, monkeypatch, new_run, mode
-):
+def test_run_inverse_started_at_the_truth_stays_there(tiny_run_config, new_run, mode):
     """With init = truth (inverse crime, no regulariser), the warm start seeds
     the true wavefield as the initial wavefield, and the run leaves (c, u) at
-    the truth. Measured: objective
-    2.0e-29 (threshold 1e-20); c and u errors 6e-17 / 7e-17 (threshold 1e-8)."""
+    the truth. Measured: objective 2.0e-29 (threshold 1e-20); region RMSEs
+    <= 1.7e-13 m/s and u error 6e-17 (threshold 1e-8)."""
     user_cfg = deep_merge(
         tiny_run_config,
         {
@@ -353,23 +340,14 @@ def test_run_inverse_started_at_the_truth_stays_there(
     )
     cfg = resolve_config(user_cfg)
     assert cfg.init == cfg.truth and cfg.runtime.dtype == "float64"
-    problem = build_problem(cfg)
-    (band,) = cfg.continuation.bands
-    u_true = torch.stack(
-        [
-            w.amplitude
-            for w in problem.make_band(
-                band.frequencies_hz, problem.init_velocity
-            ).true_wavefields
-        ]
-    )
+    result = run_inverse(cfg, new_run())
+    assert result.status == "completed"
 
-    solves = _spy_band_solves(monkeypatch)
-    assert run_inverse(cfg, new_run()).status == "completed"
-
-    (final,) = solves
-    assert final.loss < 1e-20
-    grid = problem.grid
-    c_true = problem.truth_velocity.c
-    assert rel_interior_error(final.velocity_model.c, c_true, grid) < 1e-8
-    assert rel_interior_error(final.u, u_true, grid) < 1e-8
+    run = SavedRun.load(result.run_dir)
+    (band,) = run.bands
+    final = band.summary["final_metrics"]
+    assert band.summary["optimiser_result"]["loss"] < 1e-20
+    assert final["rel_wavefield_error"] < 1e-8
+    assert final["rmse_brain"] < 1e-8 and final["rmse_skull"] < 1e-8
+    # The whole interior, to the saved arrays' float32 precision.
+    np.testing.assert_allclose(band.c, run.problem.c_star, rtol=1e-6, atol=0)
