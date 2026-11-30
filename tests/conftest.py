@@ -31,7 +31,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
 # Small, shared problem parameters.
-INTERIOR = (20, 20)
+INTERIOR = (20, 24)
 EXTENT = ((0.0, 0.05), (0.0, 0.05))
 C_MIN, C_MAX = 1400.0, 1700.0
 T_MAX, INIT_NT = 6e-5, 120
