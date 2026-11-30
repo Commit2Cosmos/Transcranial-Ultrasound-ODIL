@@ -17,6 +17,7 @@ from odil_wave.experiment import (
     resolve_config,
     validate_config,
 )
+from odil_wave.experiment.config import grid_spacing
 from odil_wave.experiment.observation import add_noise
 
 # The config shape fixed by ADR 0001 / issue #39: block -> field names, in order.
@@ -281,6 +282,22 @@ def test_under_resolved_bound_is_one_grid_spacing(h_frac, warns):
     under = [w for w in warnings if "under-resolved" in w]
     assert len(under) == warns
     assert all("(< 1.0 h)" in w for w in under)
+
+
+@pytest.mark.parametrize(
+    "shape, extent, expected_h",
+    [
+        # dx = 0.3 m / 100 = 3 mm, dy = 0.1 m / 50 = 2 mm
+        ([101, 51], [[-0.05, 0.25], [0.02, 0.12]], 3e-3),
+        # transposed: dx = 2 mm, dy = 3 mm
+        ([51, 101], [[0.02, 0.12], [-0.05, 0.25]], 3e-3),
+    ],
+)
+def test_grid_spacing_is_the_coarser_axis_of_a_non_square_grid(
+    shape, extent, expected_h
+):
+    cfg = resolve_config({"grid": {"interior_shape": shape, "interior_extent": extent}})
+    assert grid_spacing(cfg) == pytest.approx(expected_h, rel=1e-12, abs=0)
 
 
 @pytest.mark.parametrize("thickness, warns", [(4.0e-3, True), (4.1e-3, False)])
