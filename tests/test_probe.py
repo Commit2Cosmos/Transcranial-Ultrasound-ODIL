@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 
 import pytest
+import torch
 import yaml
 
 import main
@@ -109,4 +110,17 @@ def test_a_probe_needs_an_experiment_and_picks_its_own_directory(
 
     assert main.main(argv, repo_root=git_repo) == 2
     assert "--probe" in capsys.readouterr().err
+    assert not (git_repo / "outputs").exists()
+
+
+def test_a_probe_on_a_device_this_machine_lacks_is_refused(
+    git_repo, monkeypatch, capsys
+):
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    spec = write_spec(git_repo)
+    argv = ["--experiment", str(spec), "--probe", "-o", "runtime.device=cuda"]
+
+    assert main.main(argv, repo_root=git_repo) == 2
+
+    assert "runtime.device=cpu" in capsys.readouterr().err
     assert not (git_repo / "outputs").exists()

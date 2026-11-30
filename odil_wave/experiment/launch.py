@@ -64,6 +64,14 @@ def launch(
     except ConfigError as exc:
         print(f"spec error: {exc}", file=sys.stderr)
         return 2
+    if not dry_run:  # a dry run checks the spec, which may be for another machine
+        from odil_wave.device import DeviceUnavailableError, resolve_device
+
+        try:
+            resolve_device(spec.baseline.runtime.device)
+        except DeviceUnavailableError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
     exp_dir = (
         Path(out) if out is not None else experiment_path(root, spec.id, _device(spec))
     )
@@ -317,10 +325,10 @@ def _new_record(spec: ExperimentSpec, state: GitState, spec_rel: str) -> dict:
 
 
 def _device(spec: ExperimentSpec) -> str:
-    """The device type the baseline's runs resolve to: cpu, cuda or mps."""
-    from .envinfo import resolve_device
+    """The device type the baseline's runs request: cpu, cuda or mps."""
+    import torch
 
-    return resolve_device(spec.baseline.runtime.device).type
+    return torch.device(spec.baseline.runtime.device).type
 
 
 def _utc_now() -> str:

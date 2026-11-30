@@ -215,13 +215,14 @@ def test_without_an_override_the_target_follows_the_specs_device(recorded):
 
 
 @pytest.mark.parametrize("baseline_device", ["cuda"])
-def test_the_target_follows_the_device_the_runs_resolve_to(recorded, monkeypatch):
-    # No CUDA here: the spec's cuda runs fall back to the CPU.
+def test_a_spec_device_this_machine_lacks_is_refused(recorded, monkeypatch, capsys):
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
 
-    assert reproduce(recorded) == 0
+    assert reproduce(recorded) == 2
 
-    assert (experiments(recorded) / EXP_ID).is_dir()
+    assert "runtime.device=cpu" in capsys.readouterr().err
+    assert not recorded.stub_log.exists()
+    assert not experiments(recorded).exists()
 
 
 @pytest.mark.parametrize(

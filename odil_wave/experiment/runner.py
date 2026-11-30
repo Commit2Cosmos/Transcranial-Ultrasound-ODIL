@@ -20,6 +20,7 @@ from typing import Any, Callable, Dict, List, Optional
 import numpy as np
 from odil_wave.grid import Grid
 from odil_wave.band import Band
+from odil_wave.device import resolve_device
 from odil_wave.loss import Regulariser
 
 from . import envinfo
@@ -300,7 +301,7 @@ def run_inverse(
     seed_record = envinfo.seed_everything(
         config.run.seed, deterministic=config.runtime.deterministic
     )
-    device = envinfo.resolve_device(config.runtime.device)
+    device = resolve_device(config.runtime.device)
     meta = {
         **run_directory.provenance(),
         **envinfo.collect_metadata(

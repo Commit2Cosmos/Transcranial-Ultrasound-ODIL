@@ -12,6 +12,7 @@ import socket
 from pathlib import Path
 
 import pytest
+import torch
 import yaml
 
 import main
@@ -134,6 +135,35 @@ def test_a_device_override_runs_every_run_on_that_device(git_repo, tmp_path):
     for run in (exp / "runs").iterdir():
         resolved = yaml.safe_load((run / "config_resolved.yaml").read_text())
         assert resolved["runtime"]["device"] == "cpu"
+
+
+@pytest.fixture
+def no_cuda(monkeypatch) -> None:
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+
+
+@pytest.mark.usefixtures("no_cuda")
+def test_a_spec_device_this_machine_lacks_is_refused(git_repo, tmp_path, capsys):
+    baseline = deep_merge(BASELINE, {"runtime": {"device": "cuda"}})
+    spec = write_spec(git_repo, baseline=baseline)
+    exp = tmp_path / "exp"
+
+    assert (
+        main.main(["--experiment", str(spec), "--out", str(exp)], repo_root=git_repo)
+        == 2
+    )
+
+    assert "runtime.device=cpu" in capsys.readouterr().err
+    assert not exp.exists()
+
+
+@pytest.mark.usefixtures("no_cuda")
+def test_a_dry_run_accepts_a_device_this_machine_lacks(git_repo):
+    """A spec may be written on one machine and run on another."""
+    baseline = deep_merge(BASELINE, {"runtime": {"device": "cuda"}})
+    spec = write_spec(git_repo, baseline=baseline, commit=False)
+
+    assert dry_run(git_repo, spec) == 0
 
 
 def dry_run(repo: Path, spec: Path) -> int:

@@ -7,6 +7,7 @@ from matplotlib.patches import Rectangle
 
 import torch
 
+from odil_wave.device import resolve_device
 from odil_wave.plot_utils import length_scale, time_scale
 
 # The floating dtypes a Grid accepts by name.
@@ -102,10 +103,10 @@ class Grid:
     sigma_y_faces_nd: torch.Tensor = field(init=False, repr=False)
 
     def __post_init__(self):
-        """Derive the full grid; an unavailable MPS/CUDA device falls back to
-        the CPU."""
+        """Derive the full grid; raises :class:`DeviceUnavailableError` for an
+        unavailable MPS/CUDA device."""
         self.interior_nx, self.interior_ny = self.interior_shape
-        self.device = torch.device(self.device)
+        self.device = resolve_device(self.device)
         if isinstance(self.dtype, str):
             if self.dtype not in _DTYPES:
                 raise ValueError(
@@ -113,25 +114,6 @@ class Grid:
                 )
             self.dtype = _DTYPES[self.dtype]
         (ix_min, ix_max), (iy_min, iy_max) = self.interior_extent
-
-        if self.device.type == "mps":
-            mps_backend = getattr(torch.backends, "mps", None)
-            if mps_backend is None or not mps_backend.is_available():
-                import warnings
-
-                warnings.warn(
-                    "MPS requested but not available; falling back to CPU.",
-                    RuntimeWarning,
-                )
-                self.device = torch.device("cpu")
-        elif self.device.type == "cuda" and not torch.cuda.is_available():
-            import warnings
-
-            warnings.warn(
-                "CUDA requested but not available; falling back to CPU.",
-                RuntimeWarning,
-            )
-            self.device = torch.device("cpu")
 
         self.dx = (ix_max - ix_min) / (self.interior_nx - 1)
         self.dy = (iy_max - iy_min) / (self.interior_ny - 1)
