@@ -20,11 +20,11 @@ from conftest import F0, make_geometry, make_grid, make_model, make_source
 PDE_WEIGHT = 2.5
 
 
-def _band(space_order) -> SimpleNamespace:
-    """A 10x10-interior, 3-shot, two-frequency band on a homogeneous model,
-    with its Helmholtz solve and factors, ``u_ref`` (interior RMS per shot and
-    frequency) and the PDE scaling the solver derives from them."""
-    g = make_grid(interior_shape=(10, 10))
+def _band(space_order, **grid) -> SimpleNamespace:
+    """A 3-shot, two-frequency band on a homogeneous model, with its Helmholtz
+    solve and factors, ``u_ref`` (interior RMS per shot and frequency) and the
+    PDE scaling the solver derives from them."""
+    g = make_grid(**{"interior_shape": (10, 10), **grid})
     fs = FrequencySelection.from_frequencies(g, [30e3, F0])
     geom = make_geometry(g, make_source(g), fs, n_transducers=3)
     wf = Wavefield(g, fs, velocity_model=make_model(g))
@@ -74,7 +74,7 @@ def _weighted_pde_term(band, u_tilde):
 def test_factor_solve_backward_is_the_adjoint_of_its_forward():
     """u = A(c0)^-1 v from the warm start's splu factors passes gradcheck: its
     backward (lu.solve with trans="H") is the adjoint of its forward."""
-    band = _band(2)
+    band = _band(2, interior_shape=(8, 8), pml_width=3)
     assert len(band.factors) == 2
     solve = FactorSolve(band.factors)
     gen = torch.Generator().manual_seed(3)
@@ -125,7 +125,10 @@ def test_identity_curvature_matches_the_autograd_hessian_diagonal(space_order, p
     """Without a preconditioner, pde_curvature is the Hessian diagonal of the
     weighted PDE term w.r.t. v_re (and v_im), at every node of both
     frequencies, PML and the reflect boundary included."""
-    band = _band(space_order)
+    # The dense Hessian is (nodes x shots x frequencies)^2, so: the smallest
+    # grid whose PML spans the 4th-order PML stencil's reach and whose interior
+    # still has nodes beyond it.
+    band = _band(space_order, interior_shape=(8, 8), pml_width=3)
     H_vv = _wavefield(band, "none").pde_curvature()
     g = band.grid
     assert H_vv.shape == (3, 2, g.nx, g.ny)

@@ -15,12 +15,15 @@ SMALL = {
     "time": {"t_max": 1.5e-4, "init_nt": 300},
     "acquisition": {"n_transducers": 8, "a_frac": 0.6, "b_frac": 0.6},
 }
+# The default 150-cell reference dominates the cost; at 60 the width-10 errors
+# agree with it to 3 significant figures, well inside the tolerances (#214).
+REFERENCE_WIDTH = 60
 
 
 def test_pml_reflection_falls_with_width():
     """Each extra few cells cut the reflection, at both ends of the band, and
     10 cells reach the 1e-4 level of #134's pilot."""
-    rows = pml_check(resolve_config(SMALL), [4, 7, 10], [20e3, 100e3])
+    rows = pml_check(resolve_config(SMALL), [4, 7, 10], [20e3, 100e3], REFERENCE_WIDTH)
     for case in ("edge", "corner"):
         for f in (20e3, 100e3):
             errs = [
@@ -40,7 +43,9 @@ def _worst_error(space_order):
     cfg = resolve_config(
         {**SMALL, "grid": {**SMALL["grid"], "space_order": space_order}}
     )
-    return max(r.interior_error for r in pml_check(cfg, [10], [20e3, 100e3]))
+    return max(
+        r.interior_error for r in pml_check(cfg, [10], [20e3, 100e3], REFERENCE_WIDTH)
+    )
 
 
 def test_order_4_reflects_no_more_than_twice_order_2():
