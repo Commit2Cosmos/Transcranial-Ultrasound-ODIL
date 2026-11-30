@@ -74,7 +74,7 @@ def _weighted_pde_term(band, u_tilde):
 def test_factor_solve_backward_is_the_adjoint_of_its_forward():
     """u = A(c0)^-1 v from the warm start's splu factors passes gradcheck: its
     backward (lu.solve with trans="H") is the adjoint of its forward."""
-    band = _band(2)
+    band = _band(2, interior_shape=(8, 8), pml_width=3)
     assert len(band.factors) == 2
     solve = FactorSolve(band.factors)
     gen = torch.Generator().manual_seed(3)

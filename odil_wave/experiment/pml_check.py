@@ -104,12 +104,16 @@ def _rel(u: np.ndarray, ref: np.ndarray) -> float:
 
 
 def pml_check(
-    cfg: RunConfig, widths: Sequence[int], frequencies_hz: Sequence[float]
+    cfg: RunConfig,
+    widths: Sequence[int],
+    frequencies_hz: Sequence[float],
+    reference_width: int = REFERENCE_WIDTH,
 ) -> List[PmlRow]:
-    """Measure the PML's reflection on ``cfg``'s grid at each of ``widths``."""
+    """Measure the PML's reflection on ``cfg``'s grid at each of ``widths``,
+    against a reference layer ``reference_width`` cells thick."""
     if any(int(w) < 1 for w in widths):
         raise ConfigError(f"PML widths must be >= 1, got {list(widths)}")
-    _, ref, ij = _solve(cfg, REFERENCE_WIDTH, REFERENCE_R0, frequencies_hz)
+    _, ref, ij = _solve(cfg, int(reference_width), REFERENCE_R0, frequencies_hz)
     rows = []
     for width in widths:
         grid, u, _ = _solve(cfg, int(width), float(cfg.pml.R0), frequencies_hz)
