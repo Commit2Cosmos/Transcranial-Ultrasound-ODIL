@@ -25,7 +25,7 @@ The literature has **no evidence** for this exact regime: L-BFGS on a normal-equ
 
 | # | What | Why first or later | Form | Evidence |
 |---|---|---|---|---|
-| 0 | **Run the joint-spectrum measurement** (§8). The small-grid version was piloted here; the 205² matrix-free one takes hours. | Decides between items 1 to 6. Costs no optimiser runs except the error projection. | n/a | P |
+| 0 | **Run the joint-spectrum measurement** (§8). *Done for tiers 0–1 (#131, [joint-spectrum.md](joint-spectrum.md)): Woodbury next.* The small-grid version was piloted here; the 205² matrix-free one takes hours. | Decides between items 1 to 6. Costs no optimiser runs except the error projection. | n/a | P |
 | 1 | **Shift the factors**: use `C = A(c₀) + iβ\|λ_tt\|`, `β ≈ 0.1–0.2`, in `FactorSolve` in place of `A(c₀)`. | Cheapest possible test: one extra factorisation per band (ADR-0003's wording would need amending, §7), same apply cost. κ at the true model falls from 1.16e5 to 1.9–2.2e4 [P]. It gives up exactness at `c₀` (κ 28–95 against 1). | factored | P; shifted-operator theory [S] for milder problems |
 | 2 | **Data-term Woodbury factor**: `M = B·(I + τVᴴV)⁻¹ᐟ²`, `V = PB`. | Removes the outliers in result 2. Never goes stale in `c`, because the data term has no `c`. Pilot on a small grid: κ⁺ falls 9× to 400× at every state tried, including high contrast [P]. | factored | P |
 | 3 | **GPU-native exact or shifted inverse**: separable fast diagonalisation for a homogeneous initial model, dense block-tridiagonal LDU (or cuDSS on CUDA) otherwise. | Removes the CPU solves, 72% of `optimise_s` in record 0002 [R]. Doesn't change the conditioning of its exact counterpart. | factored | P, cost arithmetic |
@@ -326,6 +326,8 @@ Form: **F** factored `M` (fits the change of variables). **H** SPD-only `H0` (ne
 | Full-space GN Krylov | not L-BFGS | ✓ | Natural per GN step | Any | Marmousi part, serial, 6× [S] | Needs a maintainer decision |
 
 ## 8. Joint-spectrum measurement
+
+> **Done, tiers 0 and 1** (#131): see [joint-spectrum.md](joint-spectrum.md). Outcome: build candidate 2, the data-term Woodbury factor (#207, experiment #208); drop the shift (1) and shear + `diag(S)` (5) for now. Tier 2 (the full default at 2 mm) wasn't run.
 
 Extends #96's method: same real-pair Hessian, same check against autograd HVP (3e-16). Adds the model block, per-shot wavefield blocks, and coupling. Two parts are already piloted (§2, §3).
 

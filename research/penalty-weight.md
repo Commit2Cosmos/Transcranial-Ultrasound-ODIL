@@ -69,6 +69,8 @@ w_d / w_p = (n_r / N_int) · (d_s / (|λ_tt| u_ref ‖P_s A⁻¹‖₂))² / λ�
 |---|---|---|---|---|---|---|---|---|
 | λ̃ | 2.1e-5 | 2.1e-4 | 2.1e-3 | 0.021 | 0.21 | 1 | 2.1 | 21 |
 
+> **Update (#131):** on the current default (76 transducers, order 4) λ̃₀ is 4.0e-4 at 80 kHz, so multiply the λ̃ row by about 1.9. It is 2.2e-3 at 40 kHz and 5.1e-5 at 160 kHz, a 44× drift. See [joint-spectrum.md](joint-spectrum.md) §6.
+
 Properties [I unless tagged]:
 
 - **Only the ratio matters**, apart from the regulariser (`w_reg`, 0 by default) and L-BFGS's absolute tolerances (1e-12 / 1e-14 [R: `JointFreqODIL.__init__`], far from binding). `pde_diagonal` is invariant: `w_p` cancels from `s = √(T/H_zz)` [R: module docstring].
@@ -141,7 +143,7 @@ Options:
 
 ## 6. Open questions and suggested tickets
 
-1. **Re-measure λ̃₀ on the current default** (76 transducers, order 4), per frequency at 40, 80 and 160 kHz, and at two resolutions. This is JBP §8's report item 1, so it fits inside #131. It is a prerequisite for fixing #80's values in λ̃ terms.
+1. *Done in #131 ([joint-spectrum.md](joint-spectrum.md) §6).* **Re-measure λ̃₀ on the current default** (76 transducers, order 4), per frequency at 40, 80 and 160 kHz, and at two resolutions. This is JBP §8's report item 1, so it fits inside #131. It is a prerequisite for fixing #80's values in λ̃ terms.
 2. **λ̃ as a tape diagnostic** at each band's warm start (new feature ticket, feeds #86 option 3 and #143).
 3. **#97's prediction should be revised**: from "monotone improvement with the data weight" to "flat or worse above 1; any gain comes below 1". Post this on #97.
 4. **Multipliers in the joint solve.** IR-WRI's fixed small λ̃ works because of its multiplier updates [S: Aghamiry19]. Updating a multiplier on `r_pde` between bands (not within one, to keep L-BFGS valid) doesn't eliminate `u`, so ADR-0003 may not rule it out. Possible grilling ticket after #80.
