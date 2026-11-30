@@ -392,17 +392,21 @@ def test_helmholtz_solver_solve_smoke(tiny_setup):
     assert r_rms / max(src_rms, 1e-30) < 1e-3  # well-converged direct solve
 
 
-def test_helmholtz_solve_satisfies_the_unweighted_pml_equation():
+@pytest.mark.parametrize("damping_scale", [1.0, 1.7])
+def test_helmholtz_solve_satisfies_the_unweighted_pml_equation(damping_scale):
     """Row weighting leaves the solution alone: it solves the conservative
-    stretched form with the geometry's own source field."""
+    stretched form, PML damped by ``damping_scale``, with the geometry's own
+    source field."""
     grid = _make_grid(pml_width=3, dtype=torch.float64)
     vm = make_model(grid)
     source = make_source(grid, kind="ricker", f0=8e4)
     freq = FrequencySelection.from_frequencies(grid, [8e4])
     geom = make_geometry(grid, source, freq, n_transducers=4, source_spatial="gaussian")
     wf = Wavefield(grid=grid, frequency_selection=freq, velocity_model=vm)
-    solver = HelmholtzSolver(wf, geom, space_order=2, damping_scale=1.0)
+    solver = HelmholtzSolver(wf, geom, space_order=2, damping_scale=damping_scale)
     u = solver.solve()[0].amplitude.view(1, 1, grid.nx, grid.ny)
     f = (geom.source_field(0) * grid.t0**2).to(wf.cdtype).view(1, 1, grid.nx, grid.ny)
-    r = _conservative_pml_residual(grid, wf, u, vm.c, f, 1.0, row_weighted=False)
+    r = _conservative_pml_residual(
+        grid, wf, u, vm.c, f, damping_scale, row_weighted=False
+    )
     assert np.abs(r).max() < 1e-8 * np.abs(f.numpy()).max()
