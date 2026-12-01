@@ -56,7 +56,7 @@ def reproduce(
     args = ["--experiment", spec, "--out", str(target)]
     if overrides:
         args += ["-o", f"{DEVICE_KEY}={device}"]
-    print(f"reproducing {exp_id} at {commit} into {target}")
+    print(f"reproducing {exp_id} at {commit} into {target}", flush=True)
     try:
         with detached_worktree(root, commit) as worktree:
             return run_entry_point(worktree, args)

@@ -141,7 +141,7 @@ def launch_at_commit(
     args = ["--experiment", rel, "--out", str(exp_dir)]
     if device is not None:
         args += ["-o", f"{DEVICE_KEY}={device}"]
-    print(f"launch commit: {commit}")
+    print(f"launch commit: {commit}", flush=True)
     try:
         with detached_worktree(root, commit) as worktree:
             return run_entry_point(worktree, args)
