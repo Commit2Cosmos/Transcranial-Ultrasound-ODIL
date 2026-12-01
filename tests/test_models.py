@@ -4,7 +4,7 @@ import torch
 from matplotlib.colors import Normalize, TwoSlopeNorm
 
 from odil_wave import VelocityModel
-from odil_wave.models import profile_velocity_norm, velocity_norm
+from odil_wave.models import PROFILES, profile_velocity_norm, velocity_norm
 
 from conftest import make_grid, make_model
 
@@ -244,6 +244,13 @@ def test_from_field_custom_profile(grid):
 # --------------------------------------------------------------------------- #
 # Error handling / helpers
 # --------------------------------------------------------------------------- #
+@pytest.mark.parametrize("profile", PROFILES)
+def test_every_profile_builds_a_finite_field(grid, profile):
+    vm = make_model(grid, profile)
+    assert vm.c.shape == grid.shape
+    assert torch.isfinite(vm.c).all()
+
+
 def test_unknown_profile_raises(grid):
     """An unrecognised profile is rejected."""
     with pytest.raises(ValueError):

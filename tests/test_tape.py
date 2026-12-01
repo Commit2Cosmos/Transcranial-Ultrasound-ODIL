@@ -38,6 +38,34 @@ import main
 from conftest import TINY_RUN_CONFIG
 
 
+EXPECTED_COLUMNS = [
+    "run_id",
+    "band_index",
+    "iter",
+    "iter_total",
+    "wall_s",
+    "n_evaluations",
+    "loss_total",
+    "pde_term",
+    "data_term",
+    "reg_term",
+    "rel_data_residual",
+    "pde_rel_residual",
+    "rel_wavefield_error",
+    "rel_model_update",
+    "rmse_brain",
+    "bias_brain",
+    "rmse_skull",
+    "bias_skull",
+    "ssim_brain",
+    "c_min",
+    "c_max",
+    "sat_frac",
+    "grad_u_norm",
+    "grad_z_norm",
+]
+
+
 def read_tape(run_dir: Path) -> tuple:
     """``(header, rows)``; a row maps column -> float, or None for an empty cell."""
     with open(run_dir / "tape.csv", newline="") as f:
@@ -61,8 +89,7 @@ def band_rows(rows: list, band_index: int) -> list:
 # --------------------------------------------------------------------------- #
 def test_tape_has_exactly_the_declared_columns(tiny_two_band_run):
     header, _ = read_tape(tiny_two_band_run.run_dir)
-    assert len(TAPE_COLUMNS) == 24
-    assert header == TAPE_COLUMNS
+    assert header == EXPECTED_COLUMNS
 
 
 def test_every_column_says_what_it_measures():
@@ -94,7 +121,7 @@ def test_load_tape_reads_each_column_as_its_type(tiny_two_band_run):
     rows = load_tape(tiny_two_band_run.run_dir)
     assert rows
     for row in rows:
-        assert list(row) == TAPE_COLUMNS
+        assert list(row) == EXPECTED_COLUMNS
         for column in COLUMNS:
             v = row[column.name]
             assert v is None or type(v) is column.type, (column.name, v)

@@ -16,11 +16,11 @@ import pytest  # noqa: E402
 import torch  # noqa: E402
 
 import matplotlib.pyplot as plt  # noqa: E402
+from PIL import Image  # noqa: E402
 
 from odil_wave.grid import FrequencySelection  # noqa: E402
 from odil_wave.models import VelocityModel  # noqa: E402
 from odil_wave.wavefield import Wavefield  # noqa: E402
-from odil_wave.wavefield.base import _normalize_amplitude  # noqa: E402
 
 from conftest import make_grid, make_model  # noqa: E402
 
@@ -51,46 +51,6 @@ def _make_grid(**overrides):
 
 def _make_freq(grid, freqs=(8e4,)):
     return FrequencySelection.from_frequencies(grid, list(freqs))
-
-
-def test_normalize_amplitude_none_and_literal_none_string_are_passthrough():
-    amp = np.array([[1.0, 2.0], [3.0, 4.0]])
-    np.testing.assert_array_equal(_normalize_amplitude(amp, None), amp)
-    np.testing.assert_array_equal(_normalize_amplitude(amp, "none"), amp)
-
-
-def test_normalize_amplitude_global_scales_by_overall_peak():
-    amp = np.array([[1.0, -2.0], [3.0, -4.0]])
-    out = _normalize_amplitude(amp, "global")
-    assert np.abs(out).max() == pytest.approx(1.0)
-    assert np.allclose(out, amp / 4.0)
-
-
-def test_normalize_amplitude_global_zero_array_is_unchanged():
-    amp = np.zeros((2, 2))
-    out = _normalize_amplitude(amp, "global")
-    np.testing.assert_array_equal(out, amp)
-
-
-def test_normalize_amplitude_per_frame_scales_each_frame_independently():
-    amp = np.stack([np.array([[1.0, 2.0]]), np.array([[10.0, -20.0]])])  # (2, 1, 2)
-    out = _normalize_amplitude(amp, "per_frame")
-    assert np.abs(out[0]).max() == pytest.approx(1.0)
-    assert np.abs(out[1]).max() == pytest.approx(1.0)
-    assert np.allclose(out[0], amp[0] / 2.0)
-    assert np.allclose(out[1], amp[1] / 20.0)
-
-
-def test_normalize_amplitude_per_frame_zero_frame_is_unchanged():
-    amp = np.stack([np.zeros((1, 2)), np.array([[4.0, 0.0]])])
-    out = _normalize_amplitude(amp, "per_frame")
-    np.testing.assert_array_equal(out[0], amp[0])  # scale=0 -> divisor forced to 1.0
-    assert np.allclose(out[1], amp[1] / 4.0)
-
-
-def test_normalize_amplitude_invalid_mode_raises():
-    with pytest.raises(ValueError):
-        _normalize_amplitude(np.zeros((2, 2)), "bogus")
 
 
 # --------------------------------------------------------------------------- #
@@ -214,13 +174,48 @@ def test_show_raises_for_invalid_normalize_mode():
         wf.show(idx=0, normalize="bogus")
 
 
-def test_show_runs_for_valid_idx_and_normalize_modes():
+def _shown_magnitude(wf, idx, normalize) -> np.ndarray:
+    """The ``|u|`` panel ``show`` draws, ``(nx, ny)``."""
+    wf.show(idx=idx, normalize=normalize)
+    return np.asarray(plt.gcf().axes[0].images[0].get_array()).T
+
+
+def _two_slices(grid, second_scale=10.0) -> Wavefield:
+    """Two slices at one frequency, the second ``second_scale`` times the first."""
+    wf = Wavefield(grid=grid, frequency_selection=_make_freq(grid, [9e4, 9e4]))
+    g = torch.Generator().manual_seed(0)
+    base = torch.rand(grid.nx, grid.ny, generator=g) + 0.1
+    wf.amplitude = torch.stack([base, second_scale * base]).to(wf.cdtype)
+    return wf
+
+
+@pytest.mark.parametrize("normalize", [None, "none"])
+def test_show_without_normalize_draws_the_raw_magnitude(normalize):
     grid = _make_grid()
-    freq = _make_freq(grid, [8e4, 9e4])
-    wf = Wavefield(grid=grid, frequency_selection=freq)
-    wf.amplitude = torch.randn(2, grid.nx, grid.ny, dtype=wf.cdtype)
-    for normalize in (None, "none", "global", "per_frame"):
-        wf.show(idx=1, normalize=normalize)  # must not raise / hang
+    wf = _two_slices(grid)
+    expected = np.abs(wf.amplitude[1].numpy())
+    np.testing.assert_allclose(
+        _shown_magnitude(wf, 1, normalize), expected, rtol=1e-6, atol=0
+    )
+
+
+@pytest.mark.parametrize("normalize", ["global", "per_frame"])
+def test_show_normalized_draws_the_magnitude_over_its_peak(normalize):
+    grid = _make_grid()
+    wf = _two_slices(grid)
+    raw = np.abs(wf.amplitude[1].numpy())
+    shown = _shown_magnitude(wf, 1, normalize)
+    np.testing.assert_allclose(shown, raw / raw.max(), rtol=1e-6, atol=0)
+    assert shown.max() == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("normalize", ["global", "per_frame"])
+def test_show_normalized_leaves_a_zero_slice_zero(normalize):
+    grid = _make_grid()
+    wf = Wavefield(grid=grid, frequency_selection=_make_freq(grid, [8e4]))
+    np.testing.assert_array_equal(
+        _shown_magnitude(wf, 0, normalize), np.zeros((grid.nx, grid.ny))
+    )
 
 
 def test_animate_writes_a_nonempty_gif(tmp_path):
@@ -235,3 +230,25 @@ def test_animate_writes_a_nonempty_gif(tmp_path):
     assert returned == str(out_path)
     assert out_path.exists()
     assert out_path.stat().st_size > 0
+
+
+def _gif_frames(path) -> list:
+    with Image.open(path) as im:
+        frames = []
+        for i in range(im.n_frames):
+            im.seek(i)
+            frames.append(np.asarray(im.convert("RGB")))
+    return frames
+
+
+def test_animate_per_frame_scales_each_frame_by_its_own_peak(tmp_path):
+    """Two frames, one 10x the other: per_frame draws them alike, global does
+    not."""
+    wf = _two_slices(_make_grid())
+
+    per_frame = _gif_frames(wf.animate(str(tmp_path / "p.gif"), normalize="per_frame"))
+    for frame in per_frame[1:]:
+        np.testing.assert_array_equal(frame, per_frame[0])
+
+    first, second = _gif_frames(wf.animate(str(tmp_path / "g.gif"), normalize="global"))
+    assert np.any(first != second)

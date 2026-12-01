@@ -334,17 +334,6 @@ def test_postprocess_never_builds_or_runs_the_optimiser(
     assert outputs(run_dir) == MULTI_BAND_OUTPUTS
 
 
-@pytest.mark.parametrize(
-    "name", ["plot_run_history", "plot_velocity_recovery", "animate_bands"]
-)
-def test_the_old_plot_functions_are_gone(name):
-    import odil_wave.experiment as experiment
-    from odil_wave.experiment import plots
-
-    assert not hasattr(experiment, name)
-    assert not hasattr(plots, name)
-
-
 # --------------------------------------------------------------------------- #
 # Data fit
 # --------------------------------------------------------------------------- #

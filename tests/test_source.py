@@ -2,6 +2,7 @@ import pytest
 import torch
 
 from odil_wave import FrequencySelection, HelmholtzSolver, Wavefield
+from odil_wave.source import ENVELOPES, SOURCE_KINDS
 
 # conftest's tone burst: n_cycles / f0 = 2 / 40 kHz = 5e-5 s < the tiny grid's
 # t_max (6e-5 s), so the burst fits.
@@ -47,6 +48,14 @@ def test_tone_burst_rectangular_envelope(grid):
     tb = make_source(grid, t_start=0.0, envelope="rectangular")
     w = tb.waveform()
     assert w.shape == (grid.nt,)
+    assert float(w.abs().max()) > 0
+
+
+@pytest.mark.parametrize("kind", SOURCE_KINDS)
+@pytest.mark.parametrize("envelope", ENVELOPES)
+def test_every_kind_and_envelope_builds_a_pulse(grid, kind, envelope):
+    w = make_source(grid, kind=kind, envelope=envelope).waveform()
+    assert torch.isfinite(w).all()
     assert float(w.abs().max()) > 0
 
 

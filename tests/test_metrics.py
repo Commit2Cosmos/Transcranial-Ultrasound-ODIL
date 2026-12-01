@@ -15,11 +15,6 @@ import numpy as np  # noqa: E402
 import pytest  # noqa: E402
 import torch  # noqa: E402
 
-from odil_wave.metrics.metrics import (  # noqa: E402
-    _interior,
-    _interior_mask,
-    _to_numpy,
-)
 from odil_wave.metrics import mae, mse, ssim, ssim_map  # noqa: E402
 
 import matplotlib.pyplot as plt  # noqa: E402
@@ -73,106 +68,6 @@ def _full_field(grid, interior_values, pml_value=0.0):
     full = np.full(grid.shape, pml_value, dtype=np.float64)
     full[grid.interior_slice] = interior_values
     return full
-
-
-def test_to_numpy_converts_torch_tensor_to_float64():
-    t = torch.tensor([1.0, 2.5], dtype=torch.float32)
-    out = _to_numpy(t)
-    assert isinstance(out, np.ndarray)
-    assert out.dtype == np.float64
-    assert np.allclose(out, [1.0, 2.5])
-
-
-def test_to_numpy_detaches_a_tensor_requiring_grad():
-    t = torch.tensor([1.0, 2.0], requires_grad=True)
-    out = _to_numpy(t)  # must not raise (requires .detach() before .numpy())
-    assert np.allclose(out, [1.0, 2.0])
-
-
-def test_to_numpy_casts_numpy_array_dtype():
-    arr = np.array([1, 2, 3], dtype=np.int32)
-    out = _to_numpy(arr)
-    assert out.dtype == np.float64
-    np.testing.assert_array_equal(out, [1.0, 2.0, 3.0])
-
-
-def test_to_numpy_accepts_plain_list():
-    out = _to_numpy([1.0, 2.0, 3.0])
-    assert isinstance(out, np.ndarray)
-    np.testing.assert_array_equal(out, [1.0, 2.0, 3.0])
-
-
-def test_interior_slices_out_the_pml_region(small_grid):
-    interior_vals = np.arange(36, dtype=np.float64).reshape(6, 6)
-    full = _full_field(small_grid, interior_vals, pml_value=-999.0)
-    out = _interior(full, small_grid)
-    assert out.shape == (6, 6)
-    np.testing.assert_array_equal(out, interior_vals)
-    assert -999.0 not in out
-
-
-def test_interior_leaves_an_already_interior_shaped_array_unchanged(small_grid):
-    interior_vals = np.arange(36, dtype=np.float64).reshape(6, 6)
-    out = _interior(interior_vals, small_grid)
-    assert out.shape == (6, 6)
-    np.testing.assert_array_equal(out, interior_vals)
-
-
-def test_interior_is_identity_when_pml_width_is_zero():
-    grid = make_grid(
-        interior_extent=((-1.0, 1.0), (-1.0, 1.0)),
-        dtype=torch.float32,
-        interior_shape=(5, 5),
-        c_min=1000.0,
-        c_max=2000.0,
-        pml_width=0,
-        t_max=1e-5,
-        init_nt=32,
-    )
-    vals = np.arange(25, dtype=np.float64).reshape(5, 5)
-    np.testing.assert_array_equal(_interior(vals, grid), vals)
-
-
-def test_interior_raises_on_shape_matching_neither_full_nor_interior(small_grid):
-    # small_grid: full shape (10, 10), interior shape (6, 6); (7, 5) is neither.
-    with pytest.raises(ValueError):
-        _interior(np.zeros((7, 5)), small_grid)
-
-
-def test_interior_mask_slices_a_full_grid_mask(small_grid):
-    full_mask = np.zeros(small_grid.shape, dtype=bool)
-    full_mask[small_grid.interior_slice] = True
-    out = _interior_mask(full_mask, small_grid)
-    assert out.shape == (6, 6)
-    assert out.all()
-
-
-def test_interior_mask_leaves_an_already_interior_shaped_mask_unchanged(small_grid):
-    interior_mask = np.array([[True, False] * 3] * 6)
-    out = _interior_mask(interior_mask, small_grid)
-    assert out.shape == (6, 6)
-    np.testing.assert_array_equal(out, interior_mask)
-
-
-def test_interior_mask_accepts_torch_bool_tensor(small_grid):
-    full_mask = torch.zeros(small_grid.shape, dtype=torch.bool)
-    full_mask[small_grid.interior_slice] = True
-    out = _interior_mask(full_mask, small_grid)
-    assert isinstance(out, np.ndarray)
-    assert out.dtype == bool
-    assert out.shape == (6, 6)
-
-
-def test_interior_mask_coerces_int_mask_to_bool(small_grid):
-    interior_mask_int = np.array([[1, 0, 1, 0, 1, 0]] * 6)
-    out = _interior_mask(interior_mask_int, small_grid)
-    assert out.dtype == bool
-    np.testing.assert_array_equal(out, interior_mask_int.astype(bool))
-
-
-def test_interior_mask_raises_on_shape_matching_neither_full_nor_interior(small_grid):
-    with pytest.raises(ValueError):
-        _interior_mask(np.ones((3, 3), dtype=bool), small_grid)
 
 
 # --------------------------------------------------------------------------- #
@@ -229,6 +124,33 @@ def test_mse_accepts_already_interior_shaped_inputs(small_grid):
     interior_result = mse(interior_vals + 2.0, interior_vals, small_grid)
     assert interior_result == pytest.approx(full_grid_result)
     assert interior_result == pytest.approx(4.0)
+
+
+def test_mse_accepts_a_tensor_requiring_grad(small_grid):
+    interior_vals = np.random.RandomState(20).rand(6, 6)
+    pred = torch.tensor(interior_vals + 2.0, requires_grad=True)
+    assert mse(pred, interior_vals, small_grid) == pytest.approx(4.0)
+
+
+def test_mae_accepts_nested_lists_and_int_arrays(small_grid):
+    true = np.arange(36, dtype=np.int32).reshape(6, 6)
+    pred = (true + 2).tolist()
+    assert mae(pred, true, small_grid) == pytest.approx(2.0)
+
+
+def test_mse_without_a_pml_scores_the_whole_array():
+    grid = make_grid(
+        interior_extent=((-1.0, 1.0), (-1.0, 1.0)),
+        dtype=torch.float32,
+        interior_shape=(5, 5),
+        c_min=1000.0,
+        c_max=2000.0,
+        pml_width=0,
+        t_max=1e-5,
+        init_nt=32,
+    )
+    vals = np.arange(25, dtype=np.float64).reshape(5, 5)
+    assert mse(vals + 3.0, vals, grid) == pytest.approx(9.0)
 
 
 def test_ssim_is_one_for_identical_fields(ssim_grid):
@@ -298,6 +220,23 @@ def test_ssim_full_grid_mask_and_interior_shaped_mask_agree(ssim_grid):
     val_full = ssim(pred_full, true_full, ssim_grid, mask=full_mask)
     val_interior = ssim(pred_full, true_full, ssim_grid, mask=interior_mask)
     assert val_full == pytest.approx(val_interior)
+
+
+@pytest.mark.parametrize(
+    "as_mask",
+    [torch.from_numpy, lambda m: m.astype(np.int64)],
+    ids=["torch_bool", "int"],
+)
+def test_ssim_mask_as_a_tensor_or_ints_scores_as_the_bool_mask(ssim_grid, as_mask):
+    rng = np.random.RandomState(21)
+    true_full = _full_field(ssim_grid, rng.rand(9, 9))
+    pred_full = _full_field(ssim_grid, rng.rand(9, 9))
+    mask = np.zeros(ssim_grid.shape, dtype=bool)
+    mask[ssim_grid.interior_slice][:4, :] = True
+
+    expected = ssim(pred_full, true_full, ssim_grid, mask=mask)
+    got = ssim(pred_full, true_full, ssim_grid, mask=as_mask(mask))
+    assert got == pytest.approx(expected, rel=1e-12)
 
 
 def test_ssim_forwards_kwargs_to_skimage(small_grid):

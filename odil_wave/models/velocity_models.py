@@ -24,9 +24,11 @@ def velocity_norm(vmin: float, vcenter: float, vmax: float):
     return TwoSlopeNorm(vmin=vmin, vcenter=vcenter, vmax=vmax)
 
 
+SHEPP_LOGAN_PROFILES = ("shepp_logan", "shepp_logan_skull")
+PROFILES = ("homogeneous", "overdensity", *SHEPP_LOGAN_PROFILES)
+
 # Two-slope velocity colour bounds [m/s] for the Shepp-Logan profiles: tissue
 # in the lower half of the bar, up to the skull in the upper half.
-SHEPP_LOGAN_PROFILES = ("shepp_logan", "shepp_logan_skull")
 VELOCITY_VMIN = 1400.0
 VELOCITY_VCENTER = 1600.0
 VELOCITY_VMAX = 3000.0
@@ -94,6 +96,10 @@ class VelocityModel:
         ``c = c_water + alpha * G_σ(c_perfect - c_water)``; ``skull_sigma``
         >= 0 is ``σ`` in m (``0`` a sharp rim).
         """
+        if profile not in PROFILES:
+            raise ValueError(
+                f"Unknown velocity profile {profile!r}, use one of {list(PROFILES)}"
+            )
         self.grid = grid
         self.profile = profile
         self.base = base
