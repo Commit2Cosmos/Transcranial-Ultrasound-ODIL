@@ -64,10 +64,15 @@ class WaveEquation:
         """Complex dimensionless PDE residual, shaped as ``amp`` ``(n_shots,
         n_frequencies, nx, ny)``; ``wsp`` in m/s, ``source`` scaled by
         ``t0**2``."""
-        c0 = self.wavefield.grid.c0
-        wsp_nd = wsp / c0
+        return self.residual_k(amp, (wsp / self.wavefield.grid.c0) ** 2, source)
+
+    def residual_k(
+        self, amp: torch.Tensor, k: torch.Tensor, source: torch.Tensor
+    ) -> torch.Tensor:
+        """:meth:`residual` in ``k = (c / c0)^2`` on the full grid, in which it
+        is affine; any real ``k`` is accepted."""
         _, lambda_tt = self.wavefield.frequency_selection.symbols_broadcast()
         lambda_tt = lambda_tt.to(dtype=amp.dtype, device=amp.device)
         u_xx, u_yy = self._lap.axes(amp)
         lap = self.pml.stretched_laplacian(amp, u_xx, u_yy)
-        return lambda_tt * amp - wsp_nd**2 * lap - self.pml.row_weight * source
+        return lambda_tt * amp - k * lap - self.pml.row_weight * source

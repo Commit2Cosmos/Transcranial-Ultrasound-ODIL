@@ -45,6 +45,7 @@ from odil_wave.defaults import library_default
 from odil_wave.loss import REG_KINDS
 from odil_wave.models import PROFILES, SHEPP_LOGAN_PROFILES
 from odil_wave.operator import SPACE_ORDERS
+from odil_wave.optimisation.latents import MODEL_LATENTS
 from odil_wave.optimisation.preconditioners import (
     MODEL_PRECONDITIONERS,
     WAVEFIELD_PRECONDITIONERS,
@@ -106,9 +107,8 @@ class GridCfg:
     * ``interior_extent``: metres, ``[[x0, x1], [y0, y1]]`` physical extent of
       the interior, x first (same axis order as ``interior_shape``).
     * ``c_min`` / ``c_max``: m/s velocity bounds (``c_min`` < ``c_max``). They
-      also bound the inverted model: the joint solver's squared-slowness latent
-      maps onto ``[1/c_max**2, 1/c_min**2]``. ``c_max`` sets the CFL time step
-      when ``time.init_nt`` is null.
+      also bound the inverted model, hard or softly by ``optimiser.model_latent``.
+      ``c_max`` sets the CFL time step when ``time.init_nt`` is null.
     * ``space_order``: spatial FD stencil order ``2`` | ``4`` | ``6`` | ``8``
       | ``10`` (higher = less numerical dispersion, costlier).
     """
@@ -372,6 +372,8 @@ class OptimiserCfg:
       ``loss.weights.pde > 0``); see :mod:`odil_wave.optimisation.preconditioners`.
     * ``wavefield_preconditioner``: ``"none"`` | ``"initial_model"``; see
       :mod:`odil_wave.optimisation.preconditioners`.
+    * ``model_latent``: ``"sigmoid_slowness"`` | ``"raw_k"`` | ``"log_c"``; see
+      :mod:`odil_wave.optimisation.latents`.
     """
 
     n_iter: int = 20
@@ -386,6 +388,7 @@ class OptimiserCfg:
     wavefield_preconditioner: str = library_default(
         JointFreqODIL, "wavefield_preconditioner"
     )
+    model_latent: str = library_default(JointFreqODIL, "model_latent")
 
 
 @dataclass(frozen=True)
@@ -758,6 +761,11 @@ def validate_config(cfg: "RunConfig") -> List[str]:
         raise ConfigError(
             f"optimiser.wavefield_preconditioner must be one of "
             f"{list(WAVEFIELD_PRECONDITIONERS)}, got {opt.wavefield_preconditioner!r}"
+        )
+    if opt.model_latent not in MODEL_LATENTS:
+        raise ConfigError(
+            f"optimiser.model_latent must be one of {list(MODEL_LATENTS)}, "
+            f"got {opt.model_latent!r}"
         )
     if loss.regulariser.name not in REG_KINDS:
         raise ConfigError(

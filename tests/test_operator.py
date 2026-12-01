@@ -409,3 +409,34 @@ def test_helmholtz_solve_satisfies_the_unweighted_pml_equation(damping_scale):
         grid, wf, u, vm.c, f, damping_scale, row_weighted=False
     )
     assert np.abs(r).max() < 1e-8 * np.abs(f.numpy()).max()
+
+
+def test_wave_equation_residual_is_affine_in_k(wave_stack):
+    """r(u, k) at a convex combination of two k fields is the same combination
+    of the residuals, for a fixed u and source; k <= 0 is accepted, as the
+    raw_k latent can briefly leave the box."""
+    s = wave_stack
+    gen = torch.Generator().manual_seed(0)
+    k_a = torch.rand(s.grid.shape, generator=gen, dtype=torch.float64) + 0.3
+    k_b = torch.rand(s.grid.shape, generator=gen, dtype=torch.float64) - 0.5
+    a = 0.3
+    r_mix = s.wave_eq.residual_k(s.amp, a * k_a + (1 - a) * k_b, s.sources)
+    r_a = s.wave_eq.residual_k(s.amp, k_a, s.sources)
+    r_b = s.wave_eq.residual_k(s.amp, k_b, s.sources)
+    expected = a * r_a + (1 - a) * r_b
+    rel = torch.linalg.vector_norm(r_mix - expected) / torch.linalg.vector_norm(
+        expected
+    )
+    assert float(rel) < 1e-12
+
+
+def test_wave_equation_residual_in_c_is_the_residual_in_k(wave_stack):
+    """residual(u, c) is residual_k(u, (c / c0)^2), bit for bit."""
+    s = wave_stack
+    c = s.model.c * 1.07
+    torch.testing.assert_close(
+        s.wave_eq.residual(s.amp, c, s.sources),
+        s.wave_eq.residual_k(s.amp, (c / s.grid.c0) ** 2, s.sources),
+        rtol=0,
+        atol=0,
+    )

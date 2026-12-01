@@ -7,7 +7,7 @@ import torch
 
 from odil_wave import FrequencySelection, HelmholtzSolver, Wavefield
 from odil_wave.loss import Regulariser
-from odil_wave.optimisation import JointFreqODIL, SlownessLatent
+from odil_wave.optimisation import MODEL_LATENTS, JointFreqODIL, SlownessLatent
 from odil_wave.optimisation.preconditioners import NoModelPreconditioner
 
 from conftest import (
@@ -45,6 +45,7 @@ def _make_optimiser(
     reg_weight=0.0,
     model_preconditioner="none",
     wavefield_preconditioner="none",
+    model_latent="sigmoid_slowness",
 ) -> JointFreqODIL:
     """Joint optimiser on ``band``; the latent velocity bounds are the grid's
     (C_MIN, C_MAX)."""
@@ -64,6 +65,7 @@ def _make_optimiser(
         verbose=False,
         model_preconditioner=model_preconditioner,
         wavefield_preconditioner=wavefield_preconditioner,
+        model_latent=model_latent,
         regulariser=regulariser,
     )
 
@@ -101,7 +103,7 @@ def test_latent_clips_both_velocity_bounds_to_the_same_finite_logit():
 
 def test_joint_latent_spans_the_grid_velocity_bounds(truth_problem):
     opt = _make_optimiser(truth_problem.band)
-    c = opt.latent.c_of_z(torch.tensor([50.0, -50.0], dtype=torch.float64))
+    c = opt.latent.c_of(torch.tensor([50.0, -50.0], dtype=torch.float64))
     torch.testing.assert_close(
         c, torch.tensor([C_MIN, C_MAX], dtype=torch.float64), rtol=1e-12, atol=0
     )
@@ -253,6 +255,7 @@ def _small_two_frequency_optimiser(
     data_weight=1.0,
     model_preconditioner="none",
     wavefield_preconditioner="none",
+    model_latent="sigmoid_slowness",
 ) -> JointFreqODIL:
     """A 10x10-interior, 3-shot, two-frequency band, warm-started by a
     Helmholtz solve on a homogeneous start model (observations from a
@@ -282,6 +285,7 @@ def _small_two_frequency_optimiser(
         verbose=False,
         model_preconditioner=model_preconditioner,
         wavefield_preconditioner=wavefield_preconditioner,
+        model_latent=model_latent,
         regulariser=None,
     )
 
@@ -294,10 +298,10 @@ def test_model_curvature_in_k_matches_the_autograd_hessian(space_order):
     opt = _small_two_frequency_optimiser(space_order)
     u_re, u_im, z0 = opt.init_params()
     H_kk, _ = opt.model_curvature(z0)
-    k0 = (opt.latent.c_of_z(z0) / opt.c0).square()
+    k0 = (opt.latent.c_of(z0) / opt.c0).square()
 
     def phi(k):
-        return opt.objective(u_re, u_im, opt.latent.z_of_c(opt.c0 * k.sqrt()))
+        return opt.objective(u_re, u_im, opt.latent.slowness.z_of_c(opt.c0 * k.sqrt()))
 
     n = k0.numel()
     H = torch.autograd.functional.hessian(
@@ -308,11 +312,14 @@ def test_model_curvature_in_k_matches_the_autograd_hessian(space_order):
     assert float(off.abs().max()) <= 1e-8 * float(H.diagonal().max())
 
 
+@pytest.mark.parametrize("model_latent", MODEL_LATENTS)
 @pytest.mark.parametrize("space_order", [2, 4])
-def test_model_curvature_in_z_matches_autograd_at_the_warm_start(space_order):
+def test_model_curvature_in_z_matches_autograd_at_the_warm_start(
+    space_order, model_latent
+):
     """At the Helmholtz warm start (r = 0) H_zz is the diagonal of the
-    objective's Hessian w.r.t. the physical latent z_m."""
-    opt = _small_two_frequency_optimiser(space_order)
+    objective's Hessian w.r.t. the physical latent z_m, for every latent."""
+    opt = _small_two_frequency_optimiser(space_order, model_latent=model_latent)
     u_re, u_im, z0 = opt.init_params()
     _, H_zz = opt.model_curvature(z0)
     H = torch.autograd.functional.hessian(
@@ -358,6 +365,8 @@ SCALE_INFO_KEYS = [
     "m_min",
     "m_max",
     "z_scale",
+    "model_latent",
+    "box_weight",
     "pde_weight",
     "data_weight",
     "reg_weight",
@@ -556,7 +565,7 @@ def _frozen_model_iterations_to(target, interior, pml_width):
         wavefield_preconditioner="initial_model",
     )
     v_re0, v_im0, _ = opt.init_params()
-    z_true = opt.latent.z_of_c(truth.c[g.interior_slice])
+    z_true = opt.latent.slowness.z_of_c(truth.c[g.interior_slice])
     u_true = torch.stack([w.amplitude for w in observed])
     v_re, v_im = torch.nn.Parameter(v_re0), torch.nn.Parameter(v_im0)
     lbfgs = torch.optim.LBFGS(
@@ -594,3 +603,105 @@ def test_preconditioned_wavefield_converges_with_the_model_frozen_at_the_truth(
     3660)."""
     n_iter = _frozen_model_iterations_to(1e-3, interior, pml_width)
     assert n_iter is not None and n_iter <= 60
+
+
+# --------------------------------------------------------------------------- #
+# Model latents (``model_latent``)
+# --------------------------------------------------------------------------- #
+def test_model_latent_defaults_to_sigmoid_slowness(truth_problem):
+    opt = _make_optimiser(truth_problem.band)
+    assert opt.scale_info["model_latent"] == "sigmoid_slowness"
+
+
+def test_unknown_model_latent_is_rejected(truth_problem):
+    with pytest.raises(ValueError, match="model_latent"):
+        _make_optimiser(truth_problem.band, model_latent="raw_c")
+
+
+@pytest.mark.parametrize("model_latent", ["raw_k", "log_c"])
+def test_new_latents_start_where_the_sigmoid_does(model_latent):
+    """Jacobian matching: at the initial latent the objective and its gradient
+    in z_m equal the sigmoid latent's, so the first step matches to first
+    order."""
+    sigmoid = _small_two_frequency_optimiser(2)
+    other = _small_two_frequency_optimiser(2, model_latent=model_latent)
+
+    def value_and_grad(opt):
+        u_re, u_im, z0 = opt.init_params()
+        # Off the warm start in u, so the model gradient is non-zero.
+        u_re = u_re * 1.01
+        z = z0.clone().requires_grad_(True)
+        L = opt.objective(u_re, u_im, z)
+        (g,) = torch.autograd.grad(L, z)
+        return float(L.detach()), g
+
+    L_s, g_s = value_and_grad(sigmoid)
+    L_o, g_o = value_and_grad(other)
+    assert L_o == pytest.approx(L_s, rel=1e-12)
+    assert float(g_s.abs().max()) > 0
+    torch.testing.assert_close(g_o, g_s, rtol=1e-9, atol=0)
+
+
+@pytest.mark.parametrize("model_latent", ["raw_k", "log_c"])
+def test_pde_diagonal_scale_is_the_sigmoids_for_jacobian_matched_latents(
+    model_latent,
+):
+    sigmoid = _small_two_frequency_optimiser(2, model_preconditioner="pde_diagonal")
+    other = _small_two_frequency_optimiser(
+        2, model_preconditioner="pde_diagonal", model_latent=model_latent
+    )
+    torch.testing.assert_close(
+        other.model_precond.scale, sigmoid.model_precond.scale, rtol=1e-12, atol=0
+    )
+
+
+def test_raw_k_model_curvature_is_exact_off_the_warm_start():
+    """The residual is affine in raw k, so H_zz is the Hessian's diagonal at
+    any latent, not only where r = 0."""
+    opt = _small_two_frequency_optimiser(2, model_latent="raw_k")
+    u_re, u_im, z0 = opt.init_params()
+    gen = torch.Generator().manual_seed(3)
+    z = z0 + 0.05 * torch.randn(z0.shape, generator=gen, dtype=z0.dtype)
+    assert float(opt.objective_terms(u_re, u_im, z).box) == 0.0
+    _, H_zz = opt.model_curvature(z)
+    H = torch.autograd.functional.hessian(
+        lambda x: opt.objective(u_re, u_im, x.view_as(z)),
+        z.reshape(-1),
+        vectorize=True,
+    )
+    torch.testing.assert_close(H_zz.reshape(-1), H.diagonal(), rtol=1e-8, atol=0.0)
+
+
+@pytest.mark.parametrize("model_latent", ["raw_k", "log_c"])
+def test_box_term_joins_the_objective_out_of_the_box(model_latent):
+    """Out of the box the weighted box term joins the objective; the speed
+    is reported clipped."""
+    opt = _small_two_frequency_optimiser(2, model_latent=model_latent)
+    u_re, u_im, z0 = opt.init_params()
+    # Push one cell far above c_max: dk/dz_m < 0, so a negative latent.
+    z = z0.clone()
+    z[0, 0] = -2.0 * (opt.latent.k_max / opt.latent.dk_dz(z0)[0, 0].abs())
+    terms = opt.objective_terms(u_re, u_im, z)
+    assert terms.box > 0
+    L = opt.objective(u_re, u_im, z)
+    expected = (
+        opt.pde_weight * terms.pde
+        + opt.data_weight * terms.data
+        + opt.box_weight * terms.box
+    )
+    assert float(L) == pytest.approx(expected, rel=1e-12)
+
+    # The cell is reported at c_max.
+    c = opt.c_full_of_z(z)[opt.grid.interior_slice]
+    assert float(c.max()) == C_MAX
+
+
+@pytest.mark.parametrize("model_latent", ["raw_k", "log_c"])
+def test_truth_is_a_fixed_point_for_every_latent(truth_problem, model_latent):
+    opt = _make_optimiser(truth_problem.band, model_latent=model_latent)
+    logged = []
+    opt.minimise(on_log=logged.append)
+    start, final = logged[0], logged[-1]
+    assert final.loss < 1e-20
+    assert final.sat_frac == 0.0
+    assert rel_interior_error(final.c_full, start.c_full, opt.grid) < 1e-8

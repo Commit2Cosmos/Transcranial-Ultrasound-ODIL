@@ -77,6 +77,7 @@ EXPECTED_SHAPE = {
         "tolerance_change",
         "model_preconditioner",
         "wavefield_preconditioner",
+        "model_latent",
     ],
     "metrics": ["ssim"],
 }
@@ -805,3 +806,14 @@ def test_shipped_run_configs_validate(path):
     cfg = resolve_config(load_config_file(path))
     failed = [c.message for c in check_constraints(cfg) if not c.ok]
     assert validate_config(cfg) == failed
+
+
+def test_model_latent_defaults_to_sigmoid_slowness_and_accepts_the_others():
+    assert resolve_config({}).optimiser.model_latent == "sigmoid_slowness"
+    for name in ("raw_k", "log_c"):
+        validate_config(resolve_config({"optimiser": {"model_latent": name}}))
+
+
+def test_unknown_model_latent_is_a_config_error():
+    with pytest.raises(ConfigError, match="model_latent"):
+        validate_config(resolve_config({"optimiser": {"model_latent": "raw_c"}}))

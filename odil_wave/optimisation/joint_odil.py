@@ -1,27 +1,29 @@
 """Pure joint full-space frequency-domain ODIL.
 
 A single joint optimiser over **both** the complex wavefield block ``u`` (all
-sources and frequencies) and a squared-slowness model latent ``z_m``: no
+sources and frequencies) and a model latent ``z_m``: no
 alternating updates, no reduced c-block (ADR 0003), no multigrid, no adaptive
 loss balancing.
 
 Formulation
 -----------
-* Model latent ``z_m`` on interior cells, bounded squared slowness
+* Model latent ``z_m`` on interior cells, mapped to ``k = (c / c0)^2`` by
+  ``model_latent`` (:mod:`odil_wave.optimisation.latents`), inside the grid's
+  velocity bounds ``c_min`` / ``c_max``. The default, bounded squared slowness
 
       m(z_m) = m_min + (m_max - m_min) * sigmoid(z_scale * z_m),
       m_min = 1 / c_max**2 ,   m_max = 1 / c_min**2 ,   c = 1 / sqrt(m),
 
-  with ``c_min`` / ``c_max`` the grid's velocity bounds. PML cells replicate
-  the interior edge (``VelocityModel.build_full_c``). The sigmoid keeps every
-  L-BFGS line-search trial in bounds (no post-step projection).
+  keeps every L-BFGS line-search trial in bounds (no post-step projection);
+  ``raw_k`` and ``log_c`` keep them softly, by the box term. PML cells
+  replicate the interior edge (``VelocityModel.build_full_c``).
 
 * Scaled wavefield ``u = u_ref * u_tilde`` with a fixed per-(shot, frequency)
   scalar ``u_ref[s, w] = max(RMS_active|u_init[s, w]|, eps_u)``.
 
 * Residuals use the repository's exact operator (inverse-crime consistent):
 
-      r_pde[s, w]  = WaveEquation.residual(u, c_full, q)[s, w]     (full grid)
+      r_pde[s, w]  = WaveEquation.residual_k(u, k_full, q)[s, w]   (full grid)
       r_data[s, w] = P_s u[s, w] - d_obs[s, w]                     (receivers)
 
   where ``P_s`` samples the ``n_transducers - 1`` transducers recording shot
@@ -34,11 +36,13 @@ Formulation
       Phi = pde_weight  * sum|r_pde / pde_scale|^2 / (2 N_int n_s n_f)
           + data_weight * mean|r_data / data_scale|^2
           + w_reg  * R(c_interior)
+          + box_weight * box(z_m)
 
   The PDE sum runs over interior **and** PML nodes but is normalised by the
   interior node count ``N_int``, so a thicker PML does not dilute it; the data
-  term is a mean over the count of **real** scalar entries (``2x`` complex).
-  The weights are fixed for the run (never adapted).
+  term is a mean over the count of **real** scalar entries (``2x`` complex);
+  ``box`` is the latent's soft box (zero for the sigmoid). The weights are
+  fixed for the run (never adapted).
 
 * One persistent ``torch.optim.LBFGS`` over the full space, advanced by
   ``n_iter`` outer ``.step`` calls of up to ``inner_max_iter`` iterations each
@@ -56,7 +60,7 @@ Formulation
 
       H_kk[i] = pde_weight * sum_{s,f} |lap(u)[s,f,i] / pde_scale[s,f]|^2
                 / (N_int n_s n_f)                         (r is linear in k)
-      H_zz[i] = (dk/dz_m[i])^2 * H_kk[i]                  (exact where r = 0)
+      H_zz[i] = (dk/dz_m[i])^2 * H_kk[i]   (exact where r = 0; for raw_k, any r)
       T       = median of the weighted PDE term's diagonal in v
       s[i]    = sqrt(T / max(H_zz[i], eps_precond * median(H_zz)))
 
@@ -85,6 +89,7 @@ from odil_wave.band import Band
 from odil_wave.loss import Regulariser
 from odil_wave.models import VelocityModel
 
+from .latents import make_model_latent, saturated_fraction
 from .preconditioners import (
     InitialModelWavefieldPreconditioner,
     MODEL_PRECONDITIONERS,
@@ -120,48 +125,6 @@ def rms_abs(x: torch.Tensor, dim=None) -> torch.Tensor:
     return v.mean(dim=dim).sqrt() if dim is not None else v.mean().sqrt()
 
 
-# --------------------------------------------------------------------------- #
-# Latent squared-slowness map
-# --------------------------------------------------------------------------- #
-@dataclass(frozen=True)
-class SlownessLatent:
-    """Bounded squared-slowness reparameterisation ``m = m(z_m)``.
-
-    ``m(z) = m_min + (m_max - m_min) * sigmoid(z_scale * z)`` with velocity
-    bounds converted as ``m_min = 1/c_max**2``, ``m_max = 1/c_min**2``.
-    ``z_scale`` is a fixed model-coordinate scale.
-    """
-
-    m_min: float
-    m_max: float
-    z_scale: float = 1.0
-    logit_clip: float = 1e-6
-
-    def m_of_z(self, z: torch.Tensor) -> torch.Tensor:
-        s = torch.sigmoid(self.z_scale * z)
-        return self.m_min + (self.m_max - self.m_min) * s
-
-    def c_of_z(self, z: torch.Tensor) -> torch.Tensor:
-        return self.m_of_z(z).clamp_min(1e-30).rsqrt()
-
-    def sigmoid_deriv(self, z: torch.Tensor) -> torch.Tensor:
-        s = torch.sigmoid(self.z_scale * z)
-        return s * (1.0 - s)
-
-    def dm_dz(self, z: torch.Tensor) -> torch.Tensor:
-        """Elementwise derivative of ``m_of_z``."""
-        return (self.m_max - self.m_min) * self.z_scale * self.sigmoid_deriv(z)
-
-    def z_of_m(self, m: torch.Tensor) -> torch.Tensor:
-        """Stable inverse (logit) so that ``m(z_of_m(m)) == m`` (clipped)."""
-        frac = (m - self.m_min) / (self.m_max - self.m_min)
-        frac = frac.clamp(self.logit_clip, 1.0 - self.logit_clip)
-        return torch.log(frac / (1.0 - frac)) / self.z_scale
-
-    def z_of_c(self, c: torch.Tensor) -> torch.Tensor:
-        return self.z_of_m(c.clamp_min(1e-30) ** -2)
-
-
 @dataclass(frozen=True)
 class Iterate:
     """The joint solve at one logged point: what ``minimise(on_log=...)`` gets.
@@ -169,8 +132,9 @@ class Iterate:
     Logged points are the start (``iter == 0``, the warm start before any
     update), every ``log_every``-th outer iteration and the final iterate.
     The objective terms come from one evaluation at this point, so
-    ``pde_term + data_term + reg_term == loss``; ``reg_term`` is
-    ``w_reg * R(c_interior)``, ``0.0`` without a regulariser.
+    ``pde_term + data_term + reg_term + box_term == loss``; ``reg_term`` is
+    ``w_reg * R(c_interior)``, ``0.0`` without a regulariser, and ``box_term``
+    ``box_weight * box(z_m)``, ``0.0`` for the sigmoid latent.
     """
 
     iter: int  # outer iterations done in this solve
@@ -179,12 +143,13 @@ class Iterate:
     pde_term: float
     data_term: float
     reg_term: float
+    box_term: float
     pde_rel_residual: float  # RMS(r_pde / pde_scale), interior + PML over N_int
     rel_data_residual: float  # ||d_syn - d_obs|| / ||d_obs||
     grad_u_norm: float
     grad_z_norm: float
-    sat_frac: float  # cells whose sigmoid is within 1e-3 of 0 or 1
-    c_full: torch.Tensor  # full-grid velocity, detached
+    sat_frac: float  # latents.saturated_fraction of the interior, unclipped
+    c_full: torch.Tensor  # full-grid velocity clipped to the box, detached
     u: torch.Tensor  # (n_shots, nf, Nx, Ny) complex wavefield, detached
 
 
@@ -192,11 +157,13 @@ class Iterate:
 class ObjectiveTerms:
     """The objective's terms before weighting, from
     :meth:`JointFreqODIL.objective_terms`:
-    ``loss = pde_weight * pde + data_weight * data + reg_weight * reg``."""
+    ``loss = pde_weight * pde + data_weight * data + reg_weight * reg +
+    box_weight * box``."""
 
     pde: float
     data: float
     reg: float  # R(c_interior); 0.0 without a regulariser
+    box: float  # the latent's soft box; 0.0 for the sigmoid
 
 
 @dataclass(frozen=True)
@@ -245,6 +212,8 @@ class JointFreqODIL:
         verbose: bool = False,
         model_preconditioner: str = "none",
         wavefield_preconditioner: str = "none",
+        model_latent: str = "sigmoid_slowness",
+        box_weight: float = 1e3,
         eps_u: float = 1e-30,
         eps_data: float = 1e-30,
         eps_pde: float = 1e-30,
@@ -293,6 +262,7 @@ class JointFreqODIL:
         self.data_weight = float(data_weight)
         self.pde_weight = float(pde_weight)
         self.reg_weight = float(reg_weight)
+        self.box_weight = float(box_weight)
         self.log_every = max(1, int(log_every))
         self.verbose = bool(verbose)
 
@@ -306,22 +276,30 @@ class JointFreqODIL:
         self.c_min, self.c_max = cmin, cmax
         self.m_min = 1.0 / cmax**2
         self.m_max = 1.0 / cmin**2
-        self.latent = SlownessLatent(
-            m_min=self.m_min,
-            m_max=self.m_max,
+
+        self.vm_in = wavefield.velocity_model
+        self._interior_slice = grid.interior_slice
+        c_init_int = (
+            self.vm_in.c[self._interior_slice]
+            .detach()
+            .to(dtype=self.dtype, device=self.device)
+        )
+        self.latent = make_model_latent(
+            model_latent,
+            c_init_int,
+            c_min=cmin,
+            c_max=cmax,
+            c0=self.c0,
+            build_full=self.vm_in.build_full_c,
             z_scale=float(z_scale),
             logit_clip=float(logit_clip),
         )
-
-        self.vm_in = wavefield.velocity_model
+        self.z_scale = float(z_scale)
 
         # ---- fixed reference model / wavefield / residual scales ---------- #
         self.sources = band.sources  # (n_shots, nf, Nx, Ny), t0**2-scaled, no m-dep
         # (n_shots, nf, n_transducers - 1): no shot is recorded at its source.
         self._obs_traces = band.observed_traces.detach()
-
-        # Active (non-PML interior) mask over the full grid, for RMS_active.
-        self._interior_slice = grid.interior_slice
 
         u_seed = band.u_init.to(dtype=self.cdtype, device=self.device).contiguous()
         self.u_seed = u_seed
@@ -362,7 +340,7 @@ class JointFreqODIL:
                 band.factors,
             )
         else:
-            c_init = self.c_full_of_z(self._initial_latent())
+            c_init = self.c_full_of_z(self.latent.initial())
             self.wavefield_precond = NoWavefieldPreconditioner(
                 self.wave_eq, c_init, pde_scale_per_u, term_weight
             )
@@ -370,7 +348,7 @@ class JointFreqODIL:
 
         self.eps_precond = float(eps_precond)
         if model_preconditioner == "pde_diagonal":
-            _, H_zz = self.model_curvature(self._initial_latent())
+            _, H_zz = self.model_curvature(self.latent.initial())
             target = float(self.wavefield_precond.pde_curvature().median())
             self.model_precond = PdeDiagonalModelPreconditioner(
                 H_zz, target, self.eps_precond
@@ -386,7 +364,9 @@ class JointFreqODIL:
             "c_max": self.c_max,
             "m_min": self.m_min,
             "m_max": self.m_max,
-            "z_scale": self.latent.z_scale,
+            "z_scale": self.z_scale,
+            **self.latent.info(),
+            "box_weight": self.box_weight,
             "pde_weight": self.pde_weight,
             "data_weight": self.data_weight,
             "reg_weight": self.reg_weight,
@@ -412,9 +392,10 @@ class JointFreqODIL:
 
         At ``(u_seed, z0)``, ``z0`` the band's initial latent (``init_params``):
         ``H_kk`` is w.r.t. ``k = (c/c0)^2`` (exact, as ``r`` is linear in ``k``),
-        ``H_zz`` w.r.t. ``z_m`` (exact where the PDE residual vanishes, i.e. for
-        a Helmholtz warm start). An edge cell's curvature counts the PML cells
-        replicating it.
+        ``H_zz`` w.r.t. ``z_m`` through the latent's ``dk/dz_m`` (exact where
+        the PDE residual vanishes, i.e. for a Helmholtz warm start, and for
+        ``raw_k`` everywhere). An edge cell's curvature counts the PML cells
+        replicating it. The box term is left out.
         """
         c_full = self.c_full_of_z(z0)
         no_src = torch.zeros_like(self.u_seed)
@@ -432,9 +413,7 @@ class JointFreqODIL:
         (H_kk,) = torch.autograd.grad(self.vm_in.build_full_c(k_int), k_int, H_full)
         with torch.no_grad():
             H_kk = self.pde_weight * H_kk / (self.n_int * self.n_shots * self.nf)
-            # k = 1 / (c0^2 m)
-            m = self.latent.m_of_z(z0)
-            dk_dz = -self.latent.dm_dz(z0) / (self.c0**2 * m.square())
+            dk_dz = self.latent.dk_dz(z0)
         return H_kk, dk_dz.square() * H_kk
 
     # ------------------------------------------------------------------ #
@@ -447,16 +426,7 @@ class JointFreqODIL:
         (``wavefield_precond.v_of_u_tilde``).
         """
         v_re, v_im = self.wavefield_precond.v_of_u_tilde(self.u_seed / self.u_ref)
-        return v_re, v_im, self._initial_latent()
-
-    def _initial_latent(self) -> torch.Tensor:
-        """The band's initial latent ``z_m``, from the wavefield's velocity model."""
-        c0_int = (
-            self.vm_in.c[self._interior_slice]
-            .detach()
-            .to(dtype=self.dtype, device=self.device)
-        )
-        return self.latent.z_of_c(c0_int).contiguous().to(dtype=self.dtype)
+        return v_re, v_im, self.latent.initial()
 
     @property
     def wavefield_solve_s(self) -> float:
@@ -471,7 +441,9 @@ class JointFreqODIL:
         return self.u_ref * self.wavefield_precond.u_tilde_of_v(v_re, v_im)
 
     def c_full_of_z(self, z_m: torch.Tensor) -> torch.Tensor:
-        return self.vm_in.build_full_c(self.latent.c_of_z(z_m))
+        """Full-grid velocity of ``z_m``, clipped to the box: what is reported
+        and handed to the next band."""
+        return self.latent.c_full(z_m)
 
     # ------------------------------------------------------------------ #
     # Residuals and objective (the production code path).
@@ -485,8 +457,7 @@ class JointFreqODIL:
     def _residuals_of_u(
         self, u: torch.Tensor, z_m: torch.Tensor
     ) -> Tuple[torch.Tensor, torch.Tensor]:
-        c_full = self.c_full_of_z(z_m)
-        r_pde = self.wave_eq.residual(u, c_full, self.sources)
+        r_pde = self.wave_eq.residual_k(u, self.latent.k_full(z_m), self.sources)
         u_recv = self.geometry.extract_observations(u)
         r_data = u_recv - self._obs_traces
         return r_pde, r_data
@@ -495,32 +466,35 @@ class JointFreqODIL:
         self, v_re: torch.Tensor, v_im: torch.Tensor, z_m: torch.Tensor
     ) -> torch.Tensor:
         """Phi at the optimised wavefield variable and the physical latent."""
-        pde, data, reg, _ = self._terms_of_u(self.physical_u(v_re, v_im), z_m)
-        return self._loss(pde, data, reg)
+        pde, data, reg, box, _ = self._terms_of_u(self.physical_u(v_re, v_im), z_m)
+        return self._loss(pde, data, reg, box)
 
     def objective_terms(
         self, v_re: torch.Tensor, v_im: torch.Tensor, z_m: torch.Tensor
     ) -> ObjectiveTerms:
         """The terms of ``objective`` at the same point, unweighted."""
         with torch.no_grad():
-            pde, data, reg, _ = self._terms_of_u(self.physical_u(v_re, v_im), z_m)
-        return ObjectiveTerms(pde=float(pde), data=float(data), reg=float(reg))
+            pde, data, reg, box, _ = self._terms_of_u(self.physical_u(v_re, v_im), z_m)
+        return ObjectiveTerms(
+            pde=float(pde), data=float(data), reg=float(reg), box=float(box)
+        )
 
     def _terms_of_u(self, u: torch.Tensor, z_m: torch.Tensor):
-        """Unweighted ``(pde, data, reg)`` terms and the data residual."""
+        """Unweighted ``(pde, data, reg, box)`` terms and the data residual."""
         r_pde, r_data = self._residuals_of_u(u, z_m)
         pde = self.pde_node_factor * mean_real_sq(r_pde / self.pde_scale)
         data = mean_real_sq(r_data / self.data_scale)
         reg = torch.zeros((), dtype=self.dtype, device=self.device)
         if self.reg_weight != 0.0 and self.regulariser is not None:
-            reg = self.regulariser(self.latent.c_of_z(z_m))
-        return pde, data, reg, r_data
+            reg = self.regulariser(self.latent.c_of(z_m))
+        box = self.latent.soft_box(z_m)
+        return pde, data, reg, box, r_data
 
-    def _loss(self, pde, data, reg) -> torch.Tensor:
+    def _loss(self, pde, data, reg, box) -> torch.Tensor:
         L = self.pde_weight * pde + self.data_weight * data
         if self.reg_weight != 0.0 and self.regulariser is not None:
             L = L + self.reg_weight * reg
-        return L
+        return L + self.box_weight * box
 
     # ------------------------------------------------------------------ #
     def _snapshot(self, n_done: int, v_re, v_im, z_m) -> Iterate:
@@ -537,11 +511,12 @@ class JointFreqODIL:
         a = u_tilde.real.clone().requires_grad_(True)
         b = u_tilde.imag.clone().requires_grad_(True)
         z = z_m.clone().requires_grad_(True)
-        pde, data, reg, r_data = self._terms_of_u(self.u_ref * torch.complex(a, b), z)
-        L = self._loss(pde, data, reg)
+        pde, data, reg, box, r_data = self._terms_of_u(
+            self.u_ref * torch.complex(a, b), z
+        )
+        L = self._loss(pde, data, reg, box)
         ga, gb, gz = torch.autograd.grad(L, (a, b, z))
         with torch.no_grad():
-            s = torch.sigmoid(self.latent.z_scale * z_m)
             return Iterate(
                 iter=n_done,
                 n_evaluations=self._n_eval,
@@ -549,12 +524,15 @@ class JointFreqODIL:
                 pde_term=float(self.pde_weight * pde),
                 data_term=float(self.data_weight * data),
                 reg_term=float(self.reg_weight * reg),
+                box_term=float(self.box_weight * box),
                 pde_rel_residual=math.sqrt(2.0 * float(pde)),
                 rel_data_residual=float(torch.linalg.vector_norm(r_data))
                 / max(self.obs_norm, 1e-30),
                 grad_u_norm=math.sqrt(float(ga.pow(2).sum() + gb.pow(2).sum())),
                 grad_z_norm=float(gz.norm()),
-                sat_frac=float(((s < 1e-3) | (s > 1.0 - 1e-3)).float().mean()),
+                sat_frac=saturated_fraction(
+                    self.latent.c_of(z_m), self.c_min, self.c_max
+                ),
                 c_full=self.c_full_of_z(z_m),
                 u=self.physical_u(v_re.detach(), v_im.detach()),
             )

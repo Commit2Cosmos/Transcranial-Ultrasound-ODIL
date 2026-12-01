@@ -106,6 +106,12 @@ COLUMNS: Tuple[Column, ...] = (
         "``w_reg · R(c)`` on the interior; ``0.0`` without a regulariser.",
         finite=True,
     ),
+    Column(
+        "box_term",
+        float,
+        "``box_weight · box(z_m)``, the soft velocity box of the ``raw_k`` and ``log_c`` model latents; ``0.0`` for the sigmoid. Empty in tapes written before it.",
+        finite=True,
+    ),
     # normalised residuals
     Column(
         "rel_data_residual",
@@ -169,7 +175,7 @@ COLUMNS: Tuple[Column, ...] = (
     Column(
         "sat_frac",
         float,
-        "Fraction of cells pinned at a speed bound by the bounded-``c`` sigmoid.",
+        "Fraction of interior cells with ``c`` within 1 m/s of a velocity bound or outside the box (before the reported ``c`` is clipped to it).",
     ),
     Column(
         "grad_u_norm",
@@ -360,6 +366,7 @@ class BandTape:
             "pde_term": it.pde_term,
             "data_term": it.data_term,
             "reg_term": it.reg_term,
+            "box_term": it.box_term,
             "rel_data_residual": it.rel_data_residual,
             "pde_rel_residual": it.pde_rel_residual,
             "rel_wavefield_error": rel_wavefield_error,
@@ -391,7 +398,8 @@ class BandTape:
 
 def load_tape(run_dir: Union[str, Path]) -> List[Dict[str, Any]]:
     """Read a run's ``tape.csv``: one dict per row, each cell read as its
-    :class:`Column` type (an empty cell is ``None``); :class:`ValueError` if
+    :class:`Column` type (an empty cell, or a column the file predates, is
+    ``None``); :class:`ValueError` if
     the header names a column not in :data:`COLUMNS`.
     """
     path = Path(run_dir) / "tape.csv"
@@ -399,11 +407,13 @@ def load_tape(run_dir: Union[str, Path]) -> List[Dict[str, Any]]:
         raise FileNotFoundError(f"no tape.csv under {str(run_dir)!r} ({path})")
     with open(path, newline="") as f:
         reader = csv.DictReader(f)
-        unknown = [k for k in reader.fieldnames or [] if k not in _TYPES]
+        fieldnames = reader.fieldnames or []
+        unknown = [k for k in fieldnames if k not in _TYPES]
         if unknown:
             raise ValueError(f"{path}: unknown tape columns {unknown}")
+        absent = {k: None for k in TAPE_COLUMNS if k not in fieldnames}
         return [
-            {k: None if v == "" else _TYPES[k](v) for k, v in row.items()}
+            {k: None if v == "" else _TYPES[k](v) for k, v in row.items()} | absent
             for row in reader
         ]
 

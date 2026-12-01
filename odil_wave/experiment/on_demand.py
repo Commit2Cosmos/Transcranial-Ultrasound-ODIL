@@ -118,7 +118,7 @@ def optimiser_health(run_dir: PathLike) -> Figure:
     speed.set_title("Speed extremes over the interior")
     speed.set_ylabel("c [m/s]")
     _plot_by_band(saturation, run.tape, "sat_frac", "-", "C0")
-    saturation.set_title("Fraction of cells pinned at a speed bound")
+    saturation.set_title("Fraction of saturated cells")
     _plot_by_band(gradients, run.tape, "grad_u_norm", "-", "C0")
     _plot_by_band(gradients, run.tape, "grad_z_norm", "-", "C1")
     gradients.set_yscale("log")
