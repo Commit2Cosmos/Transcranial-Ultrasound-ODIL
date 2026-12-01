@@ -68,6 +68,14 @@ _Avoid_: series, campaign
 The metrics recorded at the start of each frequency band, after the band's warm start and before its first update.
 _Avoid_: baseline row
 
+**Outer step**:
+One stretch of L-BFGS iterations in a band's solve, ending at a log point. Splitting a band's iterations into more or fewer outer steps changes how often it is observed, not where it goes.
+_Avoid_: outer iteration, logged outer, outer loop iteration
+
+**Log point**:
+The end of an outer step, where the run records the current iterate's metrics. The only place the solve's progress can be observed.
+_Avoid_: logged iteration, checkpoint
+
 **Experiment record**:
 The short write-up of one experiment, kept in a bank for quick reference: its question, setup, results, the conclusions it does and does not support. A snapshot pinned to its commit; the user deletes it once they judge it stale.
 _Avoid_: report, results file
