@@ -479,17 +479,6 @@ class RunConfig:
 # --------------------------------------------------------------------------- #
 # Reflective (de)serialisation over the frozen dataclasses
 # --------------------------------------------------------------------------- #
-def _dataclass_of(tp: Any) -> Optional[type]:
-    """Return the dataclass for ``tp`` or ``Optional[dataclass]``, else None."""
-    if is_dataclass(tp):
-        return tp
-    if get_origin(tp) is Union:
-        non_none = [a for a in get_args(tp) if a is not type(None)]
-        if len(non_none) == 1 and is_dataclass(non_none[0]):
-            return non_none[0]
-    return None
-
-
 def _list_elt_dataclass(tp: Any) -> Optional[type]:
     """Return the element dataclass if ``tp`` is ``List[dataclass]``, else None."""
     if get_origin(tp) in (list, List):
@@ -526,10 +515,9 @@ def _build(cls: type, data: Dict[str, Any]) -> Any:
             continue
         val = data[f.name]
         tp = hints[f.name]
-        nested = _dataclass_of(tp)
         elt = _list_elt_dataclass(tp)
-        if nested is not None and isinstance(val, dict):
-            kwargs[f.name] = _build(nested, val)
+        if is_dataclass(tp) and isinstance(val, dict):
+            kwargs[f.name] = _build(tp, val)
         elif elt is not None and isinstance(val, list):
             kwargs[f.name] = [_build(elt, v) for v in val]
         else:

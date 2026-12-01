@@ -132,6 +132,12 @@ def test_resolved_config_yaml_roundtrip(tmp_path, tiny_run_config):
     assert resolve_config(load_config_file(path)) == cfg
 
 
+def test_a_json_config_resolves_like_its_yaml(tmp_path, tiny_run_config):
+    path = tmp_path / "cfg.json"
+    path.write_text(json.dumps(tiny_run_config))
+    assert resolve_config(load_config_file(path)) == resolve_config(tiny_run_config)
+
+
 def test_unknown_key_raises():
     """Unknown config keys are rejected during construction."""
     with pytest.raises(ConfigError):
@@ -179,6 +185,31 @@ def test_fewer_than_two_transducers_is_rejected(n):
         validate_config(resolve_config({"acquisition": {"n_transducers": n}}))
 
 
+def test_two_transducers_are_accepted():
+    validate_config(resolve_config({"acquisition": {"n_transducers": 2}}))
+
+
+def test_a_zero_frequency_is_rejected():
+    with pytest.raises(ConfigError, match="non-positive frequency"):
+        validate_config(
+            resolve_config({"continuation": {"bands": [{"frequencies_hz": [0.0]}]}})
+        )
+
+
+@pytest.mark.parametrize(
+    "block, profile, warns",
+    [
+        ("truth", "shepp_logan", True),
+        ("init", "homogeneous", True),
+        ("truth", "shepp_logan_skull", False),
+    ],
+)
+def test_skull_knobs_on_a_profile_without_a_skull_warn(block, profile, warns):
+    cfg = resolve_config({block: {"profile": profile, "skull_alpha": 0.5}})
+    warned = any("ignores skull_alpha" in w for w in validate_config(cfg))
+    assert warned == warns
+
+
 @pytest.mark.parametrize(
     "override, key",
     [
@@ -201,6 +232,16 @@ def test_deep_merge_nested():
     assert merged == {"a": {"b": 1, "c": 9}}
 
 
+def test_deep_merge_leaves_its_inputs_unaliased():
+    base = {"a": {"b": [1]}}
+    overlay = {"c": {"d": [2]}}
+    merged = deep_merge(base, overlay)
+    merged["a"]["b"].append(3)
+    merged["c"]["d"].append(4)
+    assert base == {"a": {"b": [1]}}
+    assert overlay == {"c": {"d": [2]}}
+
+
 def test_apply_overrides_typed():
     """Dotted overrides parse JSON-typed values into the nested dict."""
     out = apply_overrides(
@@ -209,6 +250,11 @@ def test_apply_overrides_typed():
     assert out["optimiser"]["n_iter"] == 7
     assert isinstance(out["optimiser"]["n_iter"], int)
     assert out["grid"]["c_min"] == 1234.5
+
+
+def test_an_override_value_may_contain_equals():
+    out = apply_overrides({}, ["run.notes=a=b"])
+    assert out["run"]["notes"] == "a=b"
 
 
 def test_apply_overrides_bad_form_raises():

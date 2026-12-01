@@ -210,6 +210,26 @@ def test_ctrl_c_ends_the_run_as_interrupted(git_repo, tmp_path):
         assert {r["band_index"] for r in csv.DictReader(f)} == {"0"}
 
 
+def test_a_failing_band_end_monitor_does_not_fail_the_run(git_repo, tmp_path, capsys):
+    from odil_wave.experiment import deep_merge, resolve_config, run_inverse
+    from odil_wave.experiment.rundir import new_run_directory
+
+    cfg = resolve_config(deep_merge(TINY_RUN_CONFIG, QUICK))
+
+    def broken_monitor(band_result, run_result):
+        raise RuntimeError("monitor broke")
+
+    result = run_inverse(
+        cfg,
+        new_run_directory(out=tmp_path / "run", repo_root=git_repo),
+        on_band_end=broken_monitor,
+    )
+
+    assert result.status == "completed"
+    printed = capsys.readouterr().out
+    assert "[on_band_end warning] RuntimeError: monitor broke" in printed
+
+
 def test_metadata_records_every_constraint_check(git_repo, quick_config):
     assert main.main(["--config", str(quick_config)], repo_root=git_repo) == 0
 
