@@ -3,13 +3,14 @@ from .joint_odil import (
     Iterate,
     JointFreqODIL,
     ObjectiveTerms,
-    SlownessLatent,
 )
+from .latents import MODEL_LATENTS, SlownessLatent
 
 __all__ = [
     "BandSolve",
     "Iterate",
     "JointFreqODIL",
+    "MODEL_LATENTS",
     "ObjectiveTerms",
     "SlownessLatent",
 ]

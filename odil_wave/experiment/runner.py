@@ -119,6 +119,7 @@ def build_optimiser(problem: Problem, band: Band, n_iter: int):
         verbose=cfg.runtime.verbose,
         model_preconditioner=opt.model_preconditioner,
         wavefield_preconditioner=opt.wavefield_preconditioner,
+        model_latent=opt.model_latent,
         regulariser=_build_regulariser(cfg, problem.grid),
     )
 

@@ -56,7 +56,7 @@ class HealthCheck:
         if row["sat_frac"] > SAT_FRAC_LIMIT:
             found["sat_frac"] = (
                 f"sat_frac {row['sat_frac']:.3g} above {SAT_FRAC_LIMIT:g}: cells "
-                "pinned at a speed bound"
+                "saturated at a speed bound"
             )
         for key in GRAD_NORMS:
             rose = self._prev is not None and row[key] > self._prev[key]

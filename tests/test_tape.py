@@ -49,6 +49,7 @@ EXPECTED_COLUMNS = [
     "pde_term",
     "data_term",
     "reg_term",
+    "box_term",
     "rel_data_residual",
     "pde_rel_residual",
     "rel_wavefield_error",
@@ -131,6 +132,23 @@ def test_load_tape_refuses_an_unknown_column(tmp_path):
     (tmp_path / "tape.csv").write_text(",".join([*TAPE_COLUMNS, "extra"]) + "\n")
     with pytest.raises(ValueError, match="extra"):
         load_tape(tmp_path)
+
+
+def test_load_tape_reads_a_column_the_file_predates_as_empty(
+    tiny_two_band_run, tmp_path
+):
+    with open(tiny_two_band_run.run_dir / "tape.csv", newline="") as f:
+        old = [
+            {k: v for k, v in r.items() if k != "box_term"} for r in csv.DictReader(f)
+        ]
+    with open(tmp_path / "tape.csv", "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list(old[0]))
+        writer.writeheader()
+        writer.writerows(old)
+    rows = load_tape(tmp_path)
+    assert len(rows) == len(old)
+    assert {r["box_term"] for r in rows} == {None}
+    assert set(rows[0]) == set(TAPE_COLUMNS)
 
 
 @pytest.mark.parametrize("change", ["unknown", "missing"])
@@ -417,3 +435,24 @@ def test_nothing_to_score_is_a_config_error(tmp_path, git_repo, capsys, change):
     run_dir = run_cli(tmp_path, git_repo, deep_merge(TINY_RUN_CONFIG, change), 2)
     assert "config error:" in capsys.readouterr().err
     assert not (run_dir / "tape.csv").exists()
+
+
+def test_raw_k_run_logs_its_box_term_and_stays_reported_in_the_box(tmp_path, git_repo):
+    """Under raw_k the logged terms, box term included, sum to the loss; the
+    reported speed is inside the box."""
+    run_dir = run_cli(
+        tmp_path,
+        git_repo,
+        deep_merge(
+            TINY_RUN_CONFIG,
+            {"optimiser": {"n_iter": 3, "model_latent": "raw_k"}},
+        ),
+    )
+    _, rows = read_tape(run_dir)
+    grid = TINY_RUN_CONFIG["grid"]
+    for r in rows:
+        total = r["pde_term"] + r["data_term"] + r["reg_term"] + r["box_term"]
+        assert total == pytest.approx(r["loss_total"], rel=1e-10)
+        assert r["box_term"] >= 0
+        assert grid["c_min"] <= r["c_min"] <= r["c_max"] <= grid["c_max"]
+        assert 0 <= r["sat_frac"] <= 1

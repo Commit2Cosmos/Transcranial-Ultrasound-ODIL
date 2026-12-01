@@ -122,7 +122,12 @@ def tape_value(v: Optional[float], log: bool = False) -> float:
 _CONVERGENCE_PANELS = [
     (
         "Objective terms",
-        [("pde_term", "C0", "-"), ("data_term", "C1", "-"), ("reg_term", "C2", "-")],
+        [
+            ("pde_term", "C0", "-"),
+            ("data_term", "C1", "-"),
+            ("reg_term", "C2", "-"),
+            ("box_term", "C3", "-"),
+        ],
         True,
     ),
     (
