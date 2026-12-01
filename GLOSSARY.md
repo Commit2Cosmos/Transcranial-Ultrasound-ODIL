@@ -36,7 +36,11 @@ _Avoid_: run, when one execution is meant
 
 **Protocol**:
 The pre-registered plan of an experiment (its question, hypothesis and design), written before any run. Its design is made executable by the experiment spec.
-_Avoid_: plan, proposal
+_Avoid_: plan, proposal, final protocol
+
+**Draft protocol**:
+A protocol whose design still waits on named blockers or open decisions. It cannot be launched until it becomes a protocol.
+_Avoid_: proposal, stub
 
 **Experiment spec**:
 The committed file that defines exactly the runs an experiment's protocol designs: its baseline, and the parameters or features it varies with the values each takes, every combination a run.
@@ -71,10 +75,6 @@ _Avoid_: report, results file
 **Experiment bank**:
 All experiment records together, with an index that an agent reads first.
 _Avoid_: results archive, log
-
-**Voided**:
-Said of a launch whose runs no longer test its protocol, so it is cancelled before any record of it is banked and its id released for reuse.
-_Avoid_: aborted (an aborted experiment ran its protocol and is recorded)
 
 ### Inversion
 

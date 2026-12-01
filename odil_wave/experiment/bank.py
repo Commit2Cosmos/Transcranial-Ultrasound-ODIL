@@ -95,8 +95,8 @@ def check(bank_dir: Path) -> List[str]:
                 f"{rec.name}: frontmatter id {rec.front['id']!r} is not the filename"
             )
 
-    # Gaps are expected: a branch holds only its own records, and a voided
-    # launch releases its id.
+    # Gaps are expected: a branch holds only its own records, and the user
+    # deletes stale ones.
     by_number: Dict[str, List[str]] = {}
     for rec in records:
         by_number.setdefault(rec.name[:4], []).append(rec.name)

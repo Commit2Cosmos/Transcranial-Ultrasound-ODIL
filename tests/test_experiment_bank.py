@@ -73,12 +73,12 @@ def test_check_fails_on_a_missing_frontmatter_field(bank_dir, field, capsys):
     "ids",
     [
         ["0001-tv-weight", "0003-band-ablation"],  # 0002 on another exp/* branch
-        ["0002-tv-weight"],  # 0001 voided, or not merged yet
+        ["0002-tv-weight"],  # 0001 deleted as stale, or not merged yet
     ],
 )
 def test_check_passes_on_ids_with_gaps(bank_dir, ids):
     """A branch holds only its own records: the other ids are on other exp/*
-    branches or were voided, so gaps are expected."""
+    branches or were deleted as stale, so gaps are expected."""
     for rec_id in ids:
         _write_record(bank_dir, rec_id)
     assert _check(bank_dir) == 0

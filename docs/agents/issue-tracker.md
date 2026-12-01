@@ -48,3 +48,11 @@ Used by `/wayfinder`. The **map** is a single issue with **child** issues as tic
 - **Frontier query**: list the map's open children (`gh issue list --state open`, scoped to the map's sub-issues / task list), drop any with an open blocker (see **Count open blockers**, or an open issue in the `Blocked by` line) or an assignee; first in map order wins.
 - **Claim**: `gh issue edit <n> --add-assignee @me`, the session's first write.
 - **Resolve**: `gh issue comment <n> --body "<answer>"`, then `gh issue close <n>`, then append a context pointer (gist + link) to the map's Decisions-so-far.
+
+### Experiment tickets
+
+A map child may carry the `experiment` label instead of `wayfinder:<type>`: an **experiment** ticket, AFK, whose body is a Draft protocol or a Protocol (`GLOSSARY.md`).
+
+- **Resolve** it with `/experiment <n>`, one session at a time, never as parallel subagents (#185). Its one human gate is kept or dropped (and default or not, and Follow-ups). It resolves when its records PR merges: the PR's `Closes` closes it, and the session appends the Decisions-so-far pointer.
+- **Charting** writes a Draft protocol (`.claude/skills/experiment/PROTOCOL.md`, "Writing a Draft protocol"), unassigned, with native blockers.
+- A **feature under test** is a `ready-for-agent` ticket outside the map, built with `/implement`; it natively blocks its experiment ticket (ADR 0005). A map child may be blocked by any issue.
