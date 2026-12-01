@@ -82,7 +82,7 @@ class RunResult:
 
 @dataclass
 class LoggedRow:
-    """One logged iterate as ``run_inverse(on_log=...)`` receives it."""
+    """One log point as ``run_inverse(on_log=...)`` receives it."""
 
     row: Dict[str, Any]  # the tape.csv row just written
     c: np.ndarray  # interior velocity at this iterate (m/s)
@@ -115,7 +115,6 @@ def build_optimiser(problem: Problem, band: Band, n_iter: int):
         pde_weight=float(w["pde"]),
         data_weight=float(w["data"]),
         reg_weight=float(w["reg"]),
-        log_every=opt.log_every,
         verbose=cfg.runtime.verbose,
         model_preconditioner=opt.model_preconditioner,
         wavefield_preconditioner=opt.wavefield_preconditioner,

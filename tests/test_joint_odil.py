@@ -61,7 +61,6 @@ def _make_optimiser(
         pde_weight=1.0,
         data_weight=1.0,
         reg_weight=reg_weight,
-        log_every=1,
         verbose=False,
         model_preconditioner=model_preconditioner,
         wavefield_preconditioner=wavefield_preconditioner,
@@ -256,6 +255,8 @@ def _small_two_frequency_optimiser(
     model_preconditioner="none",
     wavefield_preconditioner="none",
     model_latent="sigmoid_slowness",
+    n_iter=3,
+    inner_max_iter=5,
 ) -> JointFreqODIL:
     """A 10x10-interior, 3-shot, two-frequency band, warm-started by a
     Helmholtz solve on a homogeneous start model (observations from a
@@ -271,8 +272,8 @@ def _small_two_frequency_optimiser(
     band = make_band(geom, make_model(g), observed, space_order=space_order)
     return JointFreqODIL(
         band,
-        n_iter=3,
-        inner_max_iter=5,
+        n_iter=n_iter,
+        inner_max_iter=inner_max_iter,
         history_size=5,
         line_search_fn="strong_wolfe",
         tolerance_grad=1e-12,
@@ -281,13 +282,39 @@ def _small_two_frequency_optimiser(
         pde_weight=pde_weight,
         data_weight=data_weight,
         reg_weight=0.0,
-        log_every=1,
         verbose=False,
         model_preconditioner=model_preconditioner,
         wavefield_preconditioner=wavefield_preconditioner,
         model_latent=model_latent,
         regulariser=None,
     )
+
+
+# --------------------------------------------------------------------------- #
+# Outer steps and log points
+# --------------------------------------------------------------------------- #
+def test_splitting_the_lbfgs_budget_into_outer_steps_keeps_the_iterates():
+    """8 x 5 and 2 x 20 run the same 40 L-BFGS iterations: only the log
+    points differ, never where the solve goes."""
+    params = [
+        _small_two_frequency_optimiser(2, n_iter=n, inner_max_iter=inner)
+        .minimise()
+        .params
+        for n, inner in [(8, 5), (2, 20)]
+    ]
+    for a, b in zip(*params):
+        torch.testing.assert_close(a, b, rtol=0, atol=0)
+
+
+def test_every_outer_step_ends_at_a_log_point():
+    opt = _small_two_frequency_optimiser(2, n_iter=4, inner_max_iter=3)
+    logged = []
+    opt.minimise(on_log=logged.append)
+    assert [it.iter for it in logged] == [0, 1, 2, 3, 4]
+    lbfgs = [it.lbfgs_iter for it in logged]
+    assert lbfgs[0] == 0
+    assert lbfgs == sorted(lbfgs)
+    assert 0 < lbfgs[-1] <= 4 * 3
 
 
 @pytest.mark.parametrize("space_order", [2, 4])

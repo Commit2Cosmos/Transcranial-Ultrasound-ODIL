@@ -66,7 +66,6 @@ def test_forward_to_loss_gradient_flows():
         pde_weight=1.0,
         data_weight=100.0,
         reg_weight=0.0,
-        log_every=1,
         verbose=False,
         model_preconditioner="none",
         wavefield_preconditioner="none",

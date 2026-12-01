@@ -45,9 +45,9 @@ Formulation
   fixed for the run (never adapted).
 
 * One persistent ``torch.optim.LBFGS`` over the full space, advanced by
-  ``n_iter`` outer ``.step`` calls of up to ``inner_max_iter`` iterations each
-  on the shared history, so the trajectory is logged while the solve stays
-  continuous.
+  ``n_iter`` outer steps (``.step`` calls) of up to ``inner_max_iter``
+  iterations each on the shared history, so the trajectory is logged at every
+  log point while the solve stays continuous.
 
 * Block preconditioners (:mod:`odil_wave.optimisation.preconditioners`): each
   block's optimised variable maps to its own unknown through one object,
@@ -72,7 +72,7 @@ Formulation
   ``wavefield_precond.pde_curvature()``.
 
 The class is pure library code (no file IO). ``minimise`` reports through
-``on_log`` (an :class:`Iterate` per logged point) and returns a
+``on_log`` (an :class:`Iterate` per log point) and returns a
 :class:`BandSolve`; the run's tape and artifacts are written in
 ``odil_wave.experiment``.
 """
@@ -99,6 +99,10 @@ from .preconditioners import (
     WAVEFIELD_PRECONDITIONERS,
     abs_sq,
 )
+
+# torch's default strong-Wolfe ``max_ls``; ``max_eval`` allows this many line-search
+# evaluations per L-BFGS iteration, plus one.
+_STRONG_WOLFE_MAX_LS = 25
 
 
 # --------------------------------------------------------------------------- #
@@ -127,17 +131,18 @@ def rms_abs(x: torch.Tensor, dim=None) -> torch.Tensor:
 
 @dataclass(frozen=True)
 class Iterate:
-    """The joint solve at one logged point: what ``minimise(on_log=...)`` gets.
+    """The joint solve at one log point: what ``minimise(on_log=...)`` gets.
 
-    Logged points are the start (``iter == 0``, the warm start before any
-    update), every ``log_every``-th outer iteration and the final iterate.
+    Log points are the start (``iter == 0``, the warm start before any
+    update) and the end of every outer step.
     The objective terms come from one evaluation at this point, so
     ``pde_term + data_term + reg_term + box_term == loss``; ``reg_term`` is
     ``w_reg * R(c_interior)``, ``0.0`` without a regulariser, and ``box_term``
     ``box_weight * box(z_m)``, ``0.0`` for the sigmoid latent.
     """
 
-    iter: int  # outer iterations done in this solve
+    iter: int  # outer steps done in this solve
+    lbfgs_iter: int  # L-BFGS iterations done in this solve
     n_evaluations: int  # L-BFGS closures so far in this solve
     loss: float
     pde_term: float
@@ -208,7 +213,6 @@ class JointFreqODIL:
         tolerance_grad: float = 1e-12,
         tolerance_change: float = 1e-14,
         lbfgs_lr: float = 1.0,
-        log_every: int = 5,
         verbose: bool = False,
         model_preconditioner: str = "none",
         wavefield_preconditioner: str = "none",
@@ -263,7 +267,6 @@ class JointFreqODIL:
         self.pde_weight = float(pde_weight)
         self.reg_weight = float(reg_weight)
         self.box_weight = float(box_weight)
-        self.log_every = max(1, int(log_every))
         self.verbose = bool(verbose)
 
         # Grid velocity bounds -> squared-slowness bounds (reversed ordering).
@@ -497,8 +500,8 @@ class JointFreqODIL:
         return L + self.box_weight * box
 
     # ------------------------------------------------------------------ #
-    def _snapshot(self, n_done: int, v_re, v_im, z_m) -> Iterate:
-        """The :class:`Iterate` after ``n_done`` outer iterations; the
+    def _snapshot(self, n_done: int, lbfgs_iter: int, v_re, v_im, z_m) -> Iterate:
+        """The :class:`Iterate` after ``n_done`` outer steps; the
         evaluation is not counted as a closure.
 
         Gradients are taken on fresh leaves in ``u_tilde`` and ``z_m``, so
@@ -519,6 +522,7 @@ class JointFreqODIL:
         with torch.no_grad():
             return Iterate(
                 iter=n_done,
+                lbfgs_iter=lbfgs_iter,
                 n_evaluations=self._n_eval,
                 loss=float(L),
                 pde_term=float(self.pde_weight * pde),
@@ -538,11 +542,10 @@ class JointFreqODIL:
             )
 
     def minimise(self, on_log: Optional[Callable[[Iterate], None]] = None) -> BandSolve:
-        """Run ``n_iter`` outer L-BFGS steps.
+        """Run ``n_iter`` outer steps of up to ``inner_max_iter`` L-BFGS
+        iterations each.
 
-        ``on_log(iterate)`` receives an :class:`Iterate` at the start (before
-        any update) and at every logged point: each ``log_every``-th outer
-        iteration and always the final iterate.
+        ``on_log(iterate)`` receives an :class:`Iterate` at every log point.
         """
         v_re0, v_im0, z0 = self.init_params()
         v_re = torch.nn.Parameter(v_re0)
@@ -558,6 +561,10 @@ class JointFreqODIL:
             [v_re, v_im, z_param],
             lr=self.lbfgs_lr,
             max_iter=self.inner_max_iter,
+            # Binds only if line searches average over _STRONG_WOLFE_MAX_LS
+            # evaluations (torch caps each by the step's remaining budget), so
+            # splits of one L-BFGS budget give the same iterates.
+            max_eval=self.inner_max_iter * (_STRONG_WOLFE_MAX_LS + 1),
             history_size=self.history_size,
             line_search_fn=self.line_search_fn,
             tolerance_grad=self.tolerance_grad,
@@ -575,14 +582,15 @@ class JointFreqODIL:
 
         reports = on_log is not None or self.verbose
         if on_log is not None:
-            on_log(self._snapshot(0, v_re, v_im, z_of()))
+            on_log(self._snapshot(0, 0, v_re, v_im, z_of()))
         for i in range(self.n_iter):
             opt.step(closure)
 
             n_done = i + 1
-            if not reports or (n_done % self.log_every != 0 and n_done != self.n_iter):
+            if not reports:
                 continue
-            it = self._snapshot(n_done, v_re, v_im, z_of())
+            lbfgs_iter = opt.state[v_re]["n_iter"]
+            it = self._snapshot(n_done, lbfgs_iter, v_re, v_im, z_of())
             if self.verbose:
                 c = it.c_full[self._interior_slice]
                 print(

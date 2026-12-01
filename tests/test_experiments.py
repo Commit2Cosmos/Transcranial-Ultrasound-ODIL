@@ -68,7 +68,6 @@ EXPECTED_SHAPE = {
     "loss": ["weights", "regulariser"],
     "optimiser": [
         "n_iter",
-        "log_every",
         "inner_max_iter",
         "history_size",
         "line_search_fn",
@@ -155,6 +154,7 @@ def test_unknown_key_raises():
         ({"optimiser": {"eps_u": 1e-30}}, "eps_u"),
         ({"optimiser": {"c_min": 1400.0}}, "c_min"),
         ({"optimiser": {"verbose": True}}, "verbose"),
+        ({"optimiser": {"log_every": 5}}, "log_every"),
         ({"metrics": {"log_c_stats": True}}, "log_c_stats"),
         ({"loss": {"regulariser": {"params": {"eps": 1e-6}}}}, "params"),
         ({"physics": {"space_order": 2}}, "physics"),
@@ -420,7 +420,6 @@ def test_supported_space_orders_validate(order):
     "bad",
     [
         {"optimiser": {"n_iter": 0}},
-        {"optimiser": {"log_every": 0}},
         {"optimiser": {"inner_max_iter": 0}},
         {"optimiser": {"history_size": 0}},
         {"optimiser": {"line_search_fn": "backtracking"}},
