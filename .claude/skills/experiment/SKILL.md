@@ -33,7 +33,7 @@ For an issue:
 | What exists | Stage |
 |---|---|
 | No `experiment` label, a body starting `**Draft Protocol.**`, a body missing a Protocol section, or a gate unmet | [PROTOCOL.md](PROTOCOL.md) |
-| A Protocol, no comment starting `Launched` | [LAUNCH.md](LAUNCH.md) |
+| A Protocol, no comment starting ``Launched `<id>` `` whose tag `launch/<id>` exists | [LAUNCH.md](LAUNCH.md) |
 | A launch comment, no record `docs/experiments/<id>.md` on the experiment's branch | [RECORD.md](RECORD.md) |
 | A record on an `exp/*` branch, no PR | [RECORD.md](RECORD.md) §6 (the human gate; its answers may already be on the issue) |
 | A record on an `exp/*` branch, a PR open | [FINISH.md](FINISH.md) §3 |
