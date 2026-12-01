@@ -41,7 +41,8 @@ from typing import Any, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from .rundir import REPO_ROOT, run_git
+from .rundir import REPO_ROOT
+from .worktree import WorktreeError, detached_worktree
 
 DEFAULT_CONFIG = REPO_ROOT / "configs" / "checks" / "tiny.yaml"
 
@@ -223,24 +224,21 @@ def compare(
         return 2
     tmp = Path(tempfile.mkdtemp(prefix="compare-"))
     runs = Path(keep).resolve() if keep is not None else tmp / "runs"
-    worktree = tmp / "worktree"
     try:
         try:
-            added = run_git(
-                repo_root, "worktree", "add", "--detach", str(worktree), ref
-            )
-            if added is None:
-                print(f"error: can't check out {ref!r}", file=sys.stderr)
-                return 2
-            for name, cwd in (("ref", worktree), ("tree", repo_root)):
-                label = ref if name == "ref" else "this tree"
-                print(f"running {config.name} on {label}")
-                code = _run(cwd, config, overrides, runs / name)
-                if code != 0:
-                    print(f"error: the run on {label} exited {code}", file=sys.stderr)
-                    return 2
-        finally:
-            run_git(repo_root, "worktree", "remove", "--force", str(worktree))
+            with detached_worktree(repo_root, ref) as worktree:
+                for name, cwd in (("ref", worktree), ("tree", repo_root)):
+                    label = ref if name == "ref" else "this tree"
+                    print(f"running {config.name} on {label}")
+                    code = _run(cwd, config, overrides, runs / name)
+                    if code != 0:
+                        print(
+                            f"error: the run on {label} exited {code}", file=sys.stderr
+                        )
+                        return 2
+        except WorktreeError:
+            print(f"error: can't check out {ref!r}", file=sys.stderr)
+            return 2
         comparison = compare_run_dirs(runs / "ref", runs / "tree")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

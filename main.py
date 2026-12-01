@@ -30,7 +30,6 @@ it changes.
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -167,9 +166,9 @@ def main(argv: Optional[List[str]] = None, *, repo_root: Optional[Path] = None) 
         default=None,
         metavar="SPEC",
         help="Run an experiment spec (configs/experiments/NNNN-slug.yaml) into "
-        "outputs/experiments/; re-running resumes it. Runs at HEAD's commit (a "
-        "resume at the experiment's), in a worktree: uncommitted changes, "
-        "spec included, are ignored.",
+        "outputs/experiments/; re-running resumes it. Runs in a worktree at "
+        "its launch commit (HEAD's, or on a resume the experiment's): "
+        "uncommitted changes, spec included, are ignored.",
     )
     parser.add_argument(
         "--probe",
@@ -317,9 +316,9 @@ def _experiment(args: argparse.Namespace, repo_root: Optional[Path]) -> int:
         return probe(args.experiment, repo_root=repo_root, device=device)
 
     from odil_wave.experiment.launch import launch, launch_at_commit
-    from odil_wave.experiment.worktree import PINNED_ENV
+    from odil_wave.experiment.worktree import is_pinned
 
-    if not args.dry_run and os.environ.get(PINNED_ENV) != "1":
+    if not args.dry_run and not is_pinned():
         return launch_at_commit(
             args.experiment, out=args.out, repo_root=repo_root, device=device
         )

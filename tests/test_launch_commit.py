@@ -16,9 +16,9 @@ from pathlib import Path
 import pytest
 
 import main
-from conftest import REPO_ROOT, git
+from conftest import REPO_ROOT, commit_all, git
 from odil_wave.experiment.worktree import PINNED_ENV
-from test_experiment_launch import FAILING_FIRST, commit_all, write_spec
+from test_experiment_launch import FAILING_FIRST, write_spec
 
 # The committed entry point: this code's, run on the worktree it is in. With
 # $EDIT_AFTER_RUN set, every run then writes that file, an uncommitted edit to
@@ -120,6 +120,19 @@ def test_a_resume_from_another_head_runs_at_the_records_commit(repo):
     assert record(repo)["commit"] == launched
     assert [r["status"] for r in record(repo)["runs"]] == ["failed", "completed"]
     assert worktrees(repo) == 1
+
+
+def test_a_record_naming_no_commit_does_not_resume(repo, capsys):
+    spec = write_spec(repo)
+    assert launch(repo, spec) == 0
+    path = experiment(repo) / "experiment.json"
+    path.write_text(json.dumps({**record(repo), "commit": None}))
+    before = path.read_bytes()
+
+    assert launch(repo, spec) == 2
+
+    assert "names no commit" in capsys.readouterr().err
+    assert path.read_bytes() == before
 
 
 def test_an_uncommitted_spec_does_not_launch(repo, capsys):

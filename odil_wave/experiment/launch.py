@@ -43,7 +43,7 @@ from .spec import (
     load_spec,
 )
 from .tape import TAPE_COLUMNS
-from .worktree import WorktreeError, detached_worktree, run_entry_point
+from .worktree import run_at_commit
 
 # An extra per-run hook, called with each run directory once its run ends.
 # ``run_inverse`` already draws each run's figures, so a launch needs none;
@@ -118,15 +118,13 @@ def launch_at_commit(
 
     root = Path(repo_root) if repo_root is not None else REPO_ROOT
     try:
-        rel = _spec_in_repo(Path(spec_path), root)
+        rel = _spec_relpath(Path(spec_path), root)
         head = run_git(root, "rev-parse", "HEAD")
         if head is None:
             raise RunStartError(f"{root} is not a git repository")
         text = run_git(root, "show", f"HEAD:{rel}")
         if text is None:
-            raise RunStartError(
-                f"the spec {spec_path} must be committed in {root} before launch"
-            )
+            raise _uncommitted(spec_path, root)
         device_type = resolve_device(device or baseline_device(text)).type
         exp_dir = (
             Path(out)
@@ -142,12 +140,7 @@ def launch_at_commit(
     if device is not None:
         args += ["-o", f"{DEVICE_KEY}={device}"]
     print(f"launch commit: {commit}", flush=True)
-    try:
-        with detached_worktree(root, commit) as worktree:
-            return run_entry_point(worktree, args)
-    except WorktreeError as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
+    return run_at_commit(root, commit, args)
 
 
 def run_experiment(
@@ -305,26 +298,29 @@ def _value_text(value: Any) -> str:
 
 def _committed_spec(spec: ExperimentSpec, repo_root: Path) -> str:
     """The spec's path relative to ``repo_root``, where it must be committed."""
-    rel = _spec_in_repo(spec.path, repo_root)
+    rel = _spec_relpath(spec.path, repo_root)
     if run_git(repo_root, "ls-files", "--error-unmatch", rel) is None:
-        raise RunStartError(
-            f"the spec {spec.path} must be committed in {repo_root} before launch"
-        )
+        raise _uncommitted(spec.path, repo_root)
     return rel
 
 
-def _spec_in_repo(path: Path, repo_root: Path) -> str:
+def _spec_relpath(path: Path, repo_root: Path) -> str:
     """``path`` relative to ``repo_root``, which must hold it."""
     try:
         return path.resolve().relative_to(repo_root.resolve()).as_posix()
     except ValueError:
-        raise RunStartError(
-            f"the spec {path} must be committed in {repo_root} before launch"
-        ) from None
+        raise _uncommitted(path, repo_root) from None
+
+
+def _uncommitted(path: Union[str, Path], repo_root: Path) -> RunStartError:
+    return RunStartError(
+        f"the spec {path} must be committed in {repo_root} before launch"
+    )
 
 
 def _resumed_commit(exp_dir: Path) -> Optional[str]:
-    """The ``commit`` of the experiment record in ``exp_dir``, if it holds one."""
+    """The ``commit`` of the experiment record in ``exp_dir``, ``None`` if
+    it holds none; :class:`RunStartError` for a record without one."""
     path = exp_dir / "experiment.json"
     if not path.is_file():
         return None
@@ -332,7 +328,9 @@ def _resumed_commit(exp_dir: Path) -> Optional[str]:
         commit = load_experiment_record(path).get("commit")
     except SchemaVersionError as exc:
         raise RunStartError(str(exc)) from None
-    return commit if isinstance(commit, str) else None
+    if not isinstance(commit, str) or not commit:
+        raise RunStartError(f"{path} names no commit to resume the experiment at")
+    return commit
 
 
 def _resumable_record(

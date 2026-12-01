@@ -20,7 +20,7 @@ from .bank import read_record
 from .config import ConfigError
 from .rundir import REPO_ROOT, experiment_path, run_git
 from .spec import DEVICE_KEY, baseline_device, device_override
-from .worktree import WorktreeError, detached_worktree, run_entry_point
+from .worktree import run_at_commit
 
 
 class ReproduceError(RuntimeError):
@@ -57,12 +57,7 @@ def reproduce(
     if overrides:
         args += ["-o", f"{DEVICE_KEY}={device}"]
     print(f"reproducing {exp_id} at {commit} into {target}", flush=True)
-    try:
-        with detached_worktree(root, commit) as worktree:
-            return run_entry_point(worktree, args)
-    except WorktreeError as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
+    return run_at_commit(root, commit, args)
 
 
 def _recorded(root: Path, exp_id: str) -> tuple[str, str]:

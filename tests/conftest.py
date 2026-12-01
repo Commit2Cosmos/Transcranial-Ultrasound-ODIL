@@ -147,9 +147,15 @@ def make_git_repo(path: Path) -> Path:
     (path / ".gitignore").write_text("outputs/\n")
     (path / "uv.lock").write_text("# a stand-in lockfile\n")
     (path / "tracked.txt").write_text("committed\n")
-    git(path, "add", ".")
+    commit_all(path, "init")
+    return path
+
+
+def commit_all(repo: Path, message: str) -> str:
+    """Commit everything in ``repo``'s tree; return the new HEAD."""
+    git(repo, "add", ".")
     git(
-        path,
+        repo,
         "-c",
         "user.name=test",
         "-c",
@@ -159,9 +165,9 @@ def make_git_repo(path: Path) -> Path:
         "commit",
         "-q",
         "-m",
-        "init",
+        message,
     )
-    return path
+    return git(repo, "rev-parse", "HEAD")
 
 
 @pytest.fixture

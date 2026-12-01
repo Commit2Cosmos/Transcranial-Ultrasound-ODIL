@@ -20,7 +20,7 @@ import torch
 import yaml
 
 import main
-from conftest import TINY_RUN_CONFIG, git
+from conftest import TINY_RUN_CONFIG, commit_all, git
 from odil_wave.experiment import deep_merge
 
 EXP_ID = "0001-reg"
@@ -46,24 +46,6 @@ STUB_MAIN = textwrap.dedent(
 
 # HEAD's entry point: --reproduce must never run it.
 HEAD_MAIN = 'raise SystemExit("ran HEAD, not the recorded commit")\n'
-
-
-def commit_all(repo: Path, message: str) -> str:
-    git(repo, "add", ".")
-    git(
-        repo,
-        "-c",
-        "user.name=test",
-        "-c",
-        "user.email=test@example.com",
-        "-c",
-        "commit.gpgsign=false",
-        "commit",
-        "-q",
-        "-m",
-        message,
-    )
-    return git(repo, "rev-parse", "HEAD")
 
 
 def write_record(repo: Path, **frontmatter) -> Path:

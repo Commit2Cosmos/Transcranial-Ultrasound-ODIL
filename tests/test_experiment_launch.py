@@ -18,7 +18,7 @@ import pytest
 import yaml
 
 import main
-from conftest import TINY_RUN_CONFIG, git
+from conftest import TINY_RUN_CONFIG, commit_all, git
 from odil_wave.experiment import deep_merge
 from odil_wave.experiment.rundir import SCHEMA_VERSION
 from odil_wave.experiment.worktree import PINNED_ENV
@@ -51,23 +51,6 @@ def write_spec(repo: Path, exp_id: str = "0001-reg", *, commit=True, **fields) -
     if commit:
         commit_all(repo, f"spec {exp_id}")
     return path
-
-
-def commit_all(repo: Path, message: str) -> None:
-    git(repo, "add", ".")
-    git(
-        repo,
-        "-c",
-        "user.name=test",
-        "-c",
-        "user.email=test@example.com",
-        "-c",
-        "commit.gpgsign=false",
-        "commit",
-        "-q",
-        "-m",
-        message,
-    )
 
 
 def read_csv(path: Path) -> list:
