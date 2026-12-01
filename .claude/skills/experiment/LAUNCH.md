@@ -1,12 +1,12 @@
-# Stage 2: Spec, probe, launch
+# Stage 2: Spec, probe, launch, run
 
-Turn the Protocol into a committed, tagged experiment spec, post the launch comment, and hand the user the command. The spec format and the flags are in `odil_wave/experiment/README.md`, "Experiments"; the spec's rules are enforced in `odil_wave/experiment/spec.py`.
+Turn the Protocol into a committed, tagged experiment spec, post the launch comment, and run the experiment. The spec format and the flags are in `odil_wave/experiment/README.md`, "Experiments"; the spec's rules are enforced in `odil_wave/experiment/spec.py`.
 
-Before starting, re-check the Protocol's gate (config-selectable; see [PROTOCOL.md](PROTOCOL.md) §3). If it fails, go back to the Protocol stage.
+Before starting, re-check the open blockers and the Protocol's gate (config-selectable on `main`; see [PROTOCOL.md](PROTOCOL.md) §3). If either fails, go back to the Protocol stage.
 
 ## 1. Reserve the id
 
-The experiment id is `NNNN-slug`: the lowest number not used in `configs/experiments/` on `main` or on any `exp/*` branch, so parallel experiments can't collide. `exp/*` branch names count too, so a branch holding a feature under test reserves its id before its spec exists, and so do launch tags, which cover a dropped branch since deleted. A voided launch's number is free again (`docs/experiments/README.md`, "Voiding a launch"):
+The experiment id is `NNNN-slug`: the lowest number not used in `configs/experiments/` on `main` or on any `exp/*` branch, `exp/*` branch name, or `launch/*` tag, so parallel experiments can't collide and a number is never reused:
 
 ```bash
 git fetch origin --tags --prune
@@ -20,9 +20,7 @@ The slug is a few lowercase kebab-case words from the Question. The launch's own
 
 ## 2. Branch
 
-Create `exp/NNNN-slug` from `origin/main`. A later related experiment (a chain link or follow-up) may join an existing `exp/*` branch, named after its first experiment, only when the user says so; an unrelated one gets its own branch.
-
-If the Design needs a **feature under test**, build it here, test-first, behind the config key the Design names, with a default that keeps current behaviour. Commit it before the spec. A feature found ineffective then never has to reach `main`.
+Create `exp/NNNN-slug` from `origin/main`. Every experiment gets its own branch; it carries only the spec and the record.
 
 ## 3. Write the spec
 
@@ -32,9 +30,12 @@ Validate with `uv run python main.py --experiment configs/experiments/NNNN-slug.
 
 ## 4. Probe
 
-`uv run python main.py --experiment configs/experiments/NNNN-slug.yaml --probe` times a Probe run and prints a per-run and total estimate for this machine and device. Show the user both. The estimate is advisory, with no threshold: if the user finds it too long, revise the Design (edit the issue body; it is not frozen yet), update the spec, and dry-run and probe again.
+`uv run python main.py --experiment configs/experiments/NNNN-slug.yaml --probe` times a Probe run and prints a per-run and total estimate for this machine and device.
 
-Done when the user accepts the estimate.
+- Total ≤ 1 h: continue without the user.
+- Total > 1 h: show the user both estimates and ask. If they find it too long, revise the Design (edit the issue body; it is not frozen yet), update the spec, and dry-run and probe again.
+
+Done when the total is ≤ 1 h or the user accepts it.
 
 ## 5. Commit, tag, push
 
@@ -64,11 +65,10 @@ This comment freezes the Protocol. Later changes go in the record's Deviations f
 
 From here the Protocol is **frozen**: any change goes only in the record's *Deviations from protocol*, and GitHub's edit history is the audit trail.
 
-## 7. Hand over
+## 7. Run
 
-Give the user the command (add `-o runtime.device=<device>` if they will run on another device than the spec's) and tell them:
+Run the command at the launch commit (in the background, waiting for its exit), one experiment at a time (never beside another `main.py` or `compare`). Re-running the same command resumes failed or interrupted runs, but only at that commit.
 
-- Run it at the launch commit; re-running the same command resumes failed or interrupted runs, but only at that commit.
-- When the runs finish, `/experiment NNNN-slug` writes the record. If they run elsewhere, bring the experiment directory back under `outputs/experiments/` first.
+If the user will run it elsewhere instead, give them the command (add `-o runtime.device=<device>` for a device other than the spec's), tell them to bring the experiment directory back under `outputs/experiments/` and call `/experiment NNNN-slug`, and end the session.
 
-The session ends here.
+Done when the command exits. Continue with [RECORD.md](RECORD.md).

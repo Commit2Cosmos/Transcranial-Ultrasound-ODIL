@@ -1,26 +1,17 @@
 # Finishing a branch
 
-Open the PR that lands an `exp/*` branch's records.
+Open the records PR that lands the `exp/*` branch: the spec, the record and its results, plus a default change if the human gate made one.
 
-## 1. Feature kept or dropped
+## 1. Open the PR
 
-Ask the user. A branch with no feature under test takes the kept path.
+Open one PR from `exp/NNNN-slug` to `main`, with a body holding `Closes #<issue>`. If the gate changed a default, say so in the body: it changes the Baseline of every later experiment.
 
-- **Feature kept**: one PR from the `exp/*` branch, carrying code and records, reviewed as a normal code PR. Any merge strategy.
-- **Feature dropped**: a docs-only PR from a fresh branch off `origin/main`, carrying only the branch's changes under `configs/experiments/` and `docs/experiments/`:
+## 2. Comment
 
-  ```bash
-  git switch -c exp/NNNN-slug-records origin/main
-  git diff origin/main...exp/NNNN-slug -- configs/experiments/ docs/experiments/ | git apply -3
-  uv run python -m odil_wave.experiment.bank
-  ```
+Comment the record path (`docs/experiments/NNNN-slug.md`) and the PR on the Protocol issue. If the issue is a sub-issue of a wayfinder map and the gate changed a default, also comment on the map: the new default, and which open `experiment` issues quote the old Baseline.
 
-  Applying the branch's diff (rather than checking its files out) keeps anything `main` changed in the bank meanwhile; regenerating the index settles the README. Each record still cites its tagged launch commit, so it stays reproducible. The spec on `main` names a config key `main` lacks; that is fine, since a spec only runs at its own commit.
+## 3. Resolve on the map
 
-## 2. Open the PR
+If the issue is a sub-issue of a wayfinder map, append its line to the map's Decisions-so-far once the PR merges (`docs/agents/issue-tracker.md`, "Wayfinding operations", **Resolve**; the PR's `Closes` closes the issue). If the PR is still open at the end of the session, say that this step is pending.
 
-The PR body has one `Closes #<issue>` line per Protocol issue on the branch.
-
-Then comment the record path (`docs/experiments/NNNN-slug.md`) and the PR on each Protocol issue.
-
-Done when the PR is open with every `Closes` line and every issue has its comment.
+Done when the PR is open, the comments are posted, and the map line is appended or reported pending.
