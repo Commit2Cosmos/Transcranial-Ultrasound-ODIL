@@ -458,17 +458,19 @@ def test_a_failing_postprocess_does_not_fail_the_run(git_repo, tmp_path, capsys)
     assert "[postprocess warning] RuntimeError: figure broke" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("error", ["ConfigError", "RunStartError"])
 def test_a_run_that_cannot_start_is_recorded_as_failed(
-    git_repo, tmp_path, monkeypatch, capsys
+    git_repo, tmp_path, monkeypatch, capsys, error
 ):
-    from odil_wave.experiment import ConfigError, runner
+    from odil_wave import experiment
+    from odil_wave.experiment import runner
     from odil_wave.experiment.launch import launch
 
     real_run_inverse = runner.run_inverse
 
     def refuse_the_first(config, run_dir, **kwargs):
         if run_dir.path.name.startswith("00_"):
-            raise ConfigError("refused")
+            raise getattr(experiment, error)("refused")
         return real_run_inverse(config, run_dir, **kwargs)
 
     monkeypatch.setattr(runner, "run_inverse", refuse_the_first)

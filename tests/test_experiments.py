@@ -204,7 +204,7 @@ def test_a_zero_frequency_is_rejected():
         ("truth", "shepp_logan_skull", False),
     ],
 )
-def test_skull_knobs_on_a_profile_without_a_skull_warn(block, profile, warns):
+def test_skull_knobs_warn_only_on_a_profile_without_a_skull(block, profile, warns):
     cfg = resolve_config({block: {"profile": profile, "skull_alpha": 0.5}})
     warned = any("ignores skull_alpha" in w for w in validate_config(cfg))
     assert warned == warns
