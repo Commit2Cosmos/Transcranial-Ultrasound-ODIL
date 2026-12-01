@@ -10,15 +10,11 @@ velocity, one object per ``optimiser.model_latent`` option (``MODEL_LATENTS``).
 ``raw_k`` and ``log_c`` are Jacobian-matched to the sigmoid: ``z_m = 0`` is the
 initial model and ``dk/dz_m`` there is the sigmoid's, per cell. They keep the
 box softly through :meth:`soft_box`, which the solver weights by
-``box_weight``; their reported speed is clipped to the box. The research
-behind them is ``research/model-reparametrisation.md`` (section 6) and
-``research/velocity-box-bounds.md`` (recommendation 3).
-
-Every latent gives ``initial()``, ``k_of`` (interior ``k = (c / c0)^2``),
-``k_full`` (the residual's full-grid ``k``), ``c_of`` (interior speed, not
-clipped), ``c_full`` (full-grid speed, clipped: what is reported and handed
-to the next band), ``dk_dz`` and ``soft_box``. The preconditioners that
-act on the latent are in :mod:`odil_wave.optimisation.preconditioners`.
+``box_weight``; their reported speed (``c_full``) is clipped to the velocity
+bounds. The research behind them is ``research/model-reparametrisation.md``
+(section 6) and ``research/velocity-box-bounds.md`` (recommendation 3). The
+preconditioners that act on the latent are in
+:mod:`odil_wave.optimisation.preconditioners`.
 """
 
 from __future__ import annotations
@@ -110,8 +106,7 @@ class _Latent:
         return self.pad(self.c_of(z).clamp(self.c_min, self.c_max))
 
     def soft_box(self, z: torch.Tensor) -> torch.Tensor:
-        """``mean(relu(k_min - k)^2 + relu(k - k_max)^2)`` over the interior,
-        unweighted; C^1 and zero inside the box."""
+        """The unweighted soft box in ``k`` over the interior."""
         k = self.k_of(z)
         below = torch.relu(self.k_min - k)
         above = torch.relu(k - self.k_max)

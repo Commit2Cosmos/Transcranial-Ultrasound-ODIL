@@ -365,7 +365,7 @@ class JointFreqODIL:
             "m_min": self.m_min,
             "m_max": self.m_max,
             "z_scale": self.z_scale,
-            "model_latent": self.latent.name,
+            **self.latent.info(),
             "box_weight": self.box_weight,
             "pde_weight": self.pde_weight,
             "data_weight": self.data_weight,
