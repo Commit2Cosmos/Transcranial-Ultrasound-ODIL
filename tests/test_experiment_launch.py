@@ -1,6 +1,9 @@
 """``main.py --experiment <spec>``: an experiment spec run into one experiment
 directory, driven through ``main.main`` with the code's repository stood in by a
-throwaway git repo (the spec committed in it)."""
+throwaway git repo (the spec committed in it).
+
+Every test here runs the launch in-process, as the entry point does inside the
+launch commit's worktree; ``test_launch_commit.py`` covers the worktree."""
 
 from __future__ import annotations
 
@@ -18,10 +21,17 @@ import main
 from conftest import TINY_RUN_CONFIG, git
 from odil_wave.experiment import deep_merge
 from odil_wave.experiment.rundir import SCHEMA_VERSION
+from odil_wave.experiment.worktree import PINNED_ENV
 
 # One outer iteration keeps each run to about a second.
 BASELINE = deep_merge(TINY_RUN_CONFIG, {"optimiser": {"n_iter": 1}})
 REG_SWEEP = {"key": "loss.weights.reg", "values": [0.0, 1.0e-6]}
+
+
+@pytest.fixture(autouse=True)
+def pinned(monkeypatch) -> None:
+    """Run as the entry point does in the launch commit's worktree."""
+    monkeypatch.setenv(PINNED_ENV, "1")
 
 
 def write_spec(repo: Path, exp_id: str = "0001-reg", *, commit=True, **fields) -> Path:

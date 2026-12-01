@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Union
 
+import yaml
+
 from .config import (
     ConfigError,
     RunConfig,
@@ -171,6 +173,18 @@ def device_override(overrides: Sequence[str]) -> Optional[str]:
         device = value.strip()
         if not _DEVICE.match(device):
             raise ConfigError(f"{DEVICE_KEY} must be cpu, cuda or mps, not {value!r}")
+    return device
+
+
+def baseline_device(text: str) -> str:
+    """The baseline's ``runtime.device`` in the spec YAML ``text``, read from
+    the YAML alone: this code's config may not accept a spec of another commit.
+    :class:`ConfigError` if it isn't cpu, cuda[:N] or mps."""
+    data: Any = yaml.safe_load(text)
+    runtime = (data or {}).get("baseline", {}).get("runtime", {}) or {}
+    device = str(runtime.get("device", "cpu"))
+    if not _DEVICE.match(device):
+        raise ConfigError(f"{DEVICE_KEY} must be cpu, cuda or mps, not {device!r}")
     return device
 
 

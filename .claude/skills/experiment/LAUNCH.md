@@ -39,7 +39,7 @@ Done when the total is ≤ 1 h or the user accepts it.
 
 ## 5. Commit, tag, push
 
-Commit the spec as `exp: launch NNNN-slug (#<issue>)`; `git status --porcelain` must then be empty. Tag that commit and push both:
+Commit the spec as `exp: launch NNNN-slug (#<issue>)`. That commit is the launch commit: the launch runs at it, ignoring uncommitted changes. Tag it and push both:
 
 ```bash
 git tag -a launch/NNNN-slug -m "Launch NNNN-slug (#<issue>)"
@@ -67,7 +67,7 @@ From here the Protocol is **frozen**: any change goes only in the record's *Devi
 
 ## 7. Run
 
-Run the command at the launch commit (in the background, waiting for its exit), one experiment at a time (never beside another `main.py` or `compare`). Re-running the same command resumes failed or interrupted runs, but only at that commit.
+Run the command with the launch commit checked out (in the background, waiting for its exit), one experiment at a time (never beside another `main.py` or `compare`). Edits made meanwhile don't reach its runs. Re-running the same command, from any checkout, resumes failed or interrupted runs at the launch commit.
 
 If the user will run it elsewhere instead, give them the command (add `-o runtime.device=<device>` for a device other than the spec's), tell them to bring the experiment directory back under `outputs/experiments/` and call `/experiment NNNN-slug`, and end the session.
 

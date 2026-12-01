@@ -23,7 +23,8 @@ run, …) are in `GLOSSARY.md`.
 | `plots.py` | Notebook loaders of a saved run: its config, problem, velocities and `LossTape` |
 | `live.py` | `LiveVelocityView`, the `--live` window |
 | `spec.py` | Experiment specs: parsing, the sweep, run labels |
-| `launch.py` | `--experiment`: runs a spec, writes `experiment.json` and `summary.csv`, resumes |
+| `launch.py` | `--experiment`: runs a spec at its launch commit, writes `experiment.json` and `summary.csv`, resumes |
+| `worktree.py` | Runs `main.py` in a detached worktree at a commit, for a launch and `--reproduce` |
 | `experiment_figures.py` | An experiment's figures (`EXPERIMENT_PLOTS`) |
 | `probe.py` | `--probe`: runtime estimate before a launch |
 | `reproduce.py` | `--reproduce`: regenerate an experiment at its recorded commit |
@@ -104,8 +105,13 @@ sweep:                         # every combination of the axes is a run
   comparing two commits is not an experiment.
 
 `--experiment` takes no `--config`, `--override` or `--scratch`, except
-`-o runtime.device=<device>`. A resume needs the same commit, spec and device
-type.
+`-o runtime.device=<device>`. Every run runs at the **launch commit**: the
+launch adds a detached worktree there and runs that commit's `main.py` in its
+locked environment, so uncommitted changes (code, configs, lockfile, the spec),
+made before or during the launch, never reach the runs. The launch commit is
+HEAD's, or on a resume the experiment's own, whatever HEAD is; a resume needs
+the same spec and device type. `--dry-run` and `--probe` run on the working
+tree.
 
 ## Outputs
 
@@ -127,8 +133,10 @@ Post-processing reads only these directories and never solves or optimises.
 `--reproduce` runs the **recorded** commit's `main.py`, so later commits may
 add flags but never rename, remove or change the meaning of `--experiment`,
 `--out`, `--postprocess`, `--reproduce`, `--probe` and
-`-o runtime.device=<device>` with `--experiment`. Exit codes: `0` completed,
-`1` a run failed or was interrupted, `2` could not start.
+`-o runtime.device=<device>` with `--experiment`, nor stop `--experiment`
+running in-process when `ODIL_WAVE_PINNED=1` is set (as the worktree runs it).
+Exit codes: `0` completed, `1` a run failed or was interrupted, `2` could not
+start.
 
 The spec, `metadata.json` and `experiment.json` carry an integer
 `schema_version`. A format change bumps it and adds a reader path; old

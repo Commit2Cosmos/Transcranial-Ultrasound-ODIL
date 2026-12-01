@@ -4,16 +4,13 @@ in by a throwaway git repo (spec Seam 4).
 
 The recorded commit carries a stub entry point that records its argv and
 working directory and writes the target directory, so no test solves anything;
-a stub ``uv`` on ``PATH`` records how it was called and runs that stub.
+the ``stub_uv`` fixture records how ``uv`` was called and runs that stub.
 """
 
 from __future__ import annotations
 
 import json
-import os
 import shutil
-import stat
-import sys
 import textwrap
 from pathlib import Path
 from types import SimpleNamespace
@@ -49,20 +46,6 @@ STUB_MAIN = textwrap.dedent(
 
 # HEAD's entry point: --reproduce must never run it.
 HEAD_MAIN = 'raise SystemExit("ran HEAD, not the recorded commit")\n'
-
-# ``uv`` stand-in: records its argv, then runs ``python <rest>`` like uv run.
-STUB_UV = textwrap.dedent(
-    f"""\
-    #!{sys.executable}
-    import json, os, sys
-
-    args = sys.argv[1:]
-    with open(os.environ["UV_LOG"], "w") as f:
-        json.dump(args, f)
-    assert args[:3] == ["run", "--frozen", "python"], args
-    os.execv(sys.executable, [sys.executable, *args[3:]])
-    """
-)
 
 
 def commit_all(repo: Path, message: str) -> str:
@@ -106,7 +89,9 @@ def cuda_available(monkeypatch) -> None:
 
 
 @pytest.fixture
-def recorded(git_repo, tmp_path, monkeypatch, baseline_device) -> SimpleNamespace:
+def recorded(
+    git_repo, tmp_path, monkeypatch, baseline_device, stub_uv
+) -> SimpleNamespace:
     """An experiment recorded at a commit that holds the stub entry point and
     the spec; HEAD has since moved on and holds the record."""
     spec = {
@@ -127,19 +112,12 @@ def recorded(git_repo, tmp_path, monkeypatch, baseline_device) -> SimpleNamespac
     write_record(git_repo, id=EXP_ID, commit=commit, spec=SPEC, device="cpu")
     commit_all(git_repo, "record")
 
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    uv = bin_dir / "uv"
-    uv.write_text(STUB_UV)
-    uv.chmod(uv.stat().st_mode | stat.S_IEXEC)
-    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
-    monkeypatch.setenv("UV_LOG", str(tmp_path / "uv.json"))
     monkeypatch.setenv("STUB_LOG", str(tmp_path / "stub.json"))
     monkeypatch.delenv("STUB_EXIT", raising=False)
     return SimpleNamespace(
         repo=git_repo,
         commit=commit,
-        uv_log=tmp_path / "uv.json",
+        uv_log=stub_uv,
         stub_log=tmp_path / "stub.json",
     )
 

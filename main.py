@@ -19,7 +19,8 @@ Examples
 
 A run is written to ``outputs/runs/<YYMMDD-HHMMSS>_<sha7>[_scratch]/`` and
 needs a clean git tree unless ``--scratch`` is given. An experiment spec runs
-from a clean tree into ``outputs/experiments/NNNN-slug[_cuda|_mps]/``.
+into ``outputs/experiments/NNNN-slug[_cuda|_mps]/`` at its launch commit, in a
+worktree, whatever the tree's uncommitted changes.
 
 The default config is defined in code (the ``RunConfig`` dataclass defaults in
 ``odil_wave/experiment/config.py``); a run config names only the values
@@ -29,6 +30,7 @@ it changes.
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -165,7 +167,9 @@ def main(argv: Optional[List[str]] = None, *, repo_root: Optional[Path] = None) 
         default=None,
         metavar="SPEC",
         help="Run an experiment spec (configs/experiments/NNNN-slug.yaml) into "
-        "outputs/experiments/; re-running resumes it. Needs a clean tree.",
+        "outputs/experiments/; re-running resumes it. Runs at HEAD's commit (a "
+        "resume at the experiment's), in a worktree: uncommitted changes, "
+        "spec included, are ignored.",
     )
     parser.add_argument(
         "--probe",
@@ -312,8 +316,13 @@ def _experiment(args: argparse.Namespace, repo_root: Optional[Path]) -> int:
 
         return probe(args.experiment, repo_root=repo_root, device=device)
 
-    from odil_wave.experiment.launch import launch
+    from odil_wave.experiment.launch import launch, launch_at_commit
+    from odil_wave.experiment.worktree import PINNED_ENV
 
+    if not args.dry_run and os.environ.get(PINNED_ENV) != "1":
+        return launch_at_commit(
+            args.experiment, out=args.out, repo_root=repo_root, device=device
+        )
     # No postprocess_run hook: run_inverse already post-processes every run it
     # returns (completed, failed or interrupted), so passing one would draw
     # each run's figures twice.
