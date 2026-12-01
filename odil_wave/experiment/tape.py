@@ -1,4 +1,4 @@
-"""The metric tape: one ``tape.csv`` row per logged iterate of a run.
+"""The metric tape: one ``tape.csv`` row per log point of a run.
 
 :data:`COLUMNS` is the column set, each with its type, finiteness and meaning;
 :func:`load_tape` reads the file back by them. :class:`MetricTape` owns the
@@ -6,9 +6,8 @@ file for a run; each band gets a :class:`BandTape` whose
 :meth:`BandTape.record` is the joint optimiser's ``on_log`` hook.
 
 Rows per band: a start row (``iter = 0``, after the warm start and before any
-update, so its data residual is the forward-model misfit), one every
-``optimiser.log_every`` outer iterations, and one at the band's final iterate.
-The objective columns come from one evaluation at the logged point, so they
+update, so its data residual is the forward-model misfit) and one per outer
+step. The objective columns come from one evaluation at the log point, so they
 sum to ``loss_total``. Band and run summaries report these same columns.
 
 The optimiser supplies the objective terms, residual ratios, gradient norms and
@@ -64,12 +63,17 @@ COLUMNS: Tuple[Column, ...] = (
     Column(
         "iter",
         int,
-        "Outer iteration within the band (``0`` = start row).",
+        "Outer step within the band (``0`` = start row).",
     ),
     Column(
         "iter_total",
         int,
-        "Cumulative outer iterations over all bands up to this row.",
+        "Cumulative outer steps over all bands up to this row.",
+    ),
+    Column(
+        "lbfgs_iter",
+        int,
+        "L-BFGS iterations within the band up to this row (``0`` = start row); fewer than ``iter × inner_max_iter`` when an outer step ends on a tolerance.",
     ),
     Column(
         "wall_s",
@@ -79,7 +83,7 @@ COLUMNS: Tuple[Column, ...] = (
     Column(
         "n_evaluations",
         int,
-        "Cumulative L-BFGS closure calls over the whole run, diagnostic evaluations excluded; the line search makes several per outer iteration. The cost axis for equal-cost comparisons.",
+        "Cumulative L-BFGS closure calls over the whole run, diagnostic evaluations excluded; the line search makes several per L-BFGS iteration. The cost axis for equal-cost comparisons.",
     ),
     # objective
     Column(
@@ -284,7 +288,7 @@ class ModelError:
 
 
 class MetricTape:
-    """A run's ``tape.csv``: appends one row per logged iterate, flushed per row."""
+    """A run's ``tape.csv``: appends one row per log point, flushed per row."""
 
     def __init__(
         self,
@@ -360,6 +364,7 @@ class BandTape:
             "band_index": self.band_index,
             "iter": int(it.iter),
             "iter_total": self._iter_offset + int(it.iter),
+            "lbfgs_iter": int(it.lbfgs_iter),
             "wall_s": time.perf_counter() - self.tape.t0,
             "n_evaluations": self._eval_offset + int(it.n_evaluations),
             "loss_total": it.loss,

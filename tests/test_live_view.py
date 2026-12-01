@@ -142,7 +142,7 @@ def test_the_last_redraw_shows_the_whole_run(display, tiny_run_config, new_run):
         "continuation": {
             "bands": [{"frequencies_hz": [30e3]}, {"frequencies_hz": [40e3]}]
         },
-        "optimiser": {"n_iter": 3, "log_every": 2},
+        "optimiser": {"n_iter": 3},
     }
     view = LiveVelocityView()
     cfg = resolve_config(deep_merge(tiny_run_config, two_bands))
@@ -150,7 +150,7 @@ def test_the_last_redraw_shows_the_whole_run(display, tiny_run_config, new_run):
 
     assert result.status == "completed"
     tape = _tape_rows(result.run_dir)
-    assert len(tape) == 6  # per band: start row, iter 2, final iter 3
+    assert len(tape) == 8  # per band: start row and 3 outer steps
     for column in ROW_KEYS:
         np.testing.assert_allclose(
             _shown(view, column), [float(r[column]) for r in tape]

@@ -43,6 +43,7 @@ EXPECTED_COLUMNS = [
     "band_index",
     "iter",
     "iter_total",
+    "lbfgs_iter",
     "wall_s",
     "n_evaluations",
     "loss_total",
@@ -106,16 +107,28 @@ def test_only_a_start_rows_model_update_is_empty(tiny_two_band_run):
         assert empty == ({"rel_model_update"} if r["iter"] == 0 else set()), r
 
 
-def test_each_band_has_one_start_row_and_one_final_row(tiny_two_band_run):
-    """n_iter = 3, log_every = 2: a start row, the cadence row at iter 2 and the
-    final iterate at iter 3, per band; iter_total runs on across bands."""
+def test_each_band_has_a_start_row_and_a_row_per_outer_step(tiny_two_band_run):
+    """n_iter = 3: a start row and a row at each of the 3 log points, per band;
+    iter_total runs on across bands."""
     _, rows = read_tape(tiny_two_band_run.run_dir)
     assert {r["run_id"] for r in rows} == {"two_band"}
-    assert [r["band_index"] for r in rows] == [0, 0, 0, 1, 1, 1]
-    assert [r["iter"] for r in rows] == [0, 2, 3, 0, 2, 3]
-    assert [r["iter_total"] for r in rows] == [0, 2, 3, 3, 5, 6]
+    assert [r["band_index"] for r in rows] == [0, 0, 0, 0, 1, 1, 1, 1]
+    assert [r["iter"] for r in rows] == [0, 1, 2, 3, 0, 1, 2, 3]
+    assert [r["iter_total"] for r in rows] == [0, 1, 2, 3, 3, 4, 5, 6]
     wall = [r["wall_s"] for r in rows]
     assert wall == sorted(wall) and wall[0] > 0
+
+
+def test_lbfgs_iter_counts_each_bands_lbfgs_iterations(tiny_two_band_run):
+    """From 0 at a band's start row, non-decreasing, at most inner_max_iter
+    per outer step."""
+    _, rows = read_tape(tiny_two_band_run.run_dir)
+    inner = tiny_two_band_run.config.optimiser.inner_max_iter
+    for b in (0, 1):
+        lbfgs = [r["lbfgs_iter"] for r in band_rows(rows, b)]
+        assert lbfgs[0] == 0
+        assert lbfgs == sorted(lbfgs)
+        assert 0 < lbfgs[-1] <= 3 * inner
 
 
 def test_load_tape_reads_each_column_as_its_type(tiny_two_band_run):
@@ -169,7 +182,7 @@ def test_a_row_without_exactly_the_tape_columns_is_refused(
 
 def test_rows_by_band_groups_in_band_order(tiny_two_band_run):
     bands = rows_by_band(load_tape(tiny_two_band_run.run_dir))
-    assert [[r["band_index"] for r in rows] for rows in bands] == [[0] * 3, [1] * 3]
+    assert [[r["band_index"] for r in rows] for rows in bands] == [[0] * 4, [1] * 4]
 
 
 def test_figures_and_health_rules_name_only_tape_columns():
@@ -368,7 +381,7 @@ def run_cli(tmp_path: Path, repo: Path, user: dict, expect: int = 0) -> Path:
 
 def test_reg_term_and_model_update_at_each_row(tmp_path, git_repo):
     """reg_term is w_reg * R(c) at the logged model; rel_model_update compares
-    with the previous row (here the start row: log_every > n_iter)."""
+    with the previous row (here the start row: n_iter = 1)."""
     w_reg = 1e-3
     run_dir = run_cli(
         tmp_path,
@@ -380,12 +393,12 @@ def test_reg_term_and_model_update_at_each_row(tmp_path, git_repo):
                     "weights": {"reg": w_reg},
                     "regulariser": {"name": "tikhonov"},
                 },
-                "optimiser": {"n_iter": 2, "log_every": 5},
+                "optimiser": {"n_iter": 1},
             },
         ),
     )
     _, rows = read_tape(run_dir)
-    assert [r["iter"] for r in rows] == [0, 2]
+    assert [r["iter"] for r in rows] == [0, 1]
     problem = build_problem(resolve_config(TINY_RUN_CONFIG))
     sl = problem.grid.interior_slice
     c_start = problem.init_velocity.c[sl].double()

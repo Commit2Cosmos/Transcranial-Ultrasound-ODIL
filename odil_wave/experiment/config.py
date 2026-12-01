@@ -360,10 +360,9 @@ class OptimiserCfg:
     objective weights are not set here: they come from ``loss.weights``.
 
     Params:
-    * ``n_iter``: int >= 1 outer iterations (per band unless ``band.n_iter``).
-    * ``log_every``: int >= 1 metric-logging cadence in outers.
-    * ``inner_max_iter``: int >= 1 L-BFGS iterations per logged outer step; keep
-      >= ~5 for a genuine continuous solve (inner=1 stalls the line search).
+    * ``n_iter``: int >= 1 outer steps, so log points, per band (unless
+      ``band.n_iter``).
+    * ``inner_max_iter``: int >= 1 L-BFGS iterations per outer step.
     * ``history_size``: int >= 1 L-BFGS history length.
     * ``line_search_fn``: ``"strong_wolfe"`` | ``null`` (no line search).
     * ``lbfgs_lr``: L-BFGS learning rate.
@@ -377,7 +376,6 @@ class OptimiserCfg:
     """
 
     n_iter: int = 20
-    log_every: int = library_default(JointFreqODIL, "log_every")
     inner_max_iter: int = library_default(JointFreqODIL, "inner_max_iter")
     history_size: int = library_default(JointFreqODIL, "history_size")
     line_search_fn: Optional[str] = library_default(JointFreqODIL, "line_search_fn")
@@ -459,7 +457,7 @@ class RunConfig:
     metrics: MetricsCfg = field(default_factory=MetricsCfg)
 
     def band_n_iter(self, band: BandCfg) -> int:
-        """``band``'s outer iterations: its ``n_iter``, else ``optimiser.n_iter``."""
+        """``band``'s outer steps: its ``n_iter``, else ``optimiser.n_iter``."""
         return int(band.n_iter if band.n_iter is not None else self.optimiser.n_iter)
 
     # -- serialisation ----------------------------------------------------- #
@@ -666,7 +664,7 @@ def validate_config(cfg: "RunConfig") -> List[str]:
     warnings: List[str] = []
 
     opt = cfg.optimiser
-    for key in ("n_iter", "log_every", "inner_max_iter", "history_size"):
+    for key in ("n_iter", "inner_max_iter", "history_size"):
         if getattr(opt, key) < 1:
             raise ConfigError(f"optimiser.{key} must be >= 1")
     if opt.line_search_fn not in _LINE_SEARCHES:

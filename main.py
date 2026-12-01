@@ -38,7 +38,7 @@ def _summarise(cfg) -> str:
     lines: List[str] = []
     lines.append(
         "optimiser       : joint  "
-        f"(n_iter={cfg.optimiser.n_iter}, log_every={cfg.optimiser.log_every})"
+        f"(n_iter={cfg.optimiser.n_iter}, inner_max_iter={cfg.optimiser.inner_max_iter})"
     )
     lines.append(
         f"runtime         : device={cfg.runtime.device}, dtype={cfg.runtime.dtype}, "

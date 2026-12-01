@@ -183,11 +183,10 @@ def tiny_run_config() -> dict:
     return deep_merge(TINY_RUN_CONFIG, {})
 
 
-# Two bands of 3 outer iterations logged every 2: ``log_every`` doesn't divide
-# ``n_iter``, so each band's final iterate is logged off the cadence.
+# Two bands of 3 outer steps each.
 TINY_TWO_BAND_RUN = {
     "continuation": {"bands": [{"frequencies_hz": [30e3]}, {"frequencies_hz": [40e3]}]},
-    "optimiser": {"n_iter": 3, "log_every": 2},
+    "optimiser": {"n_iter": 3},
 }
 
 

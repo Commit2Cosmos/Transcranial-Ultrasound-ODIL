@@ -33,7 +33,7 @@ continuation:
     - frequencies_hz: [40000.0]
 loss:
   weights: {data: 10.0}
-optimiser: {n_iter: 10, log_every: 1}
+optimiser: {n_iter: 10}
 # A 3-cell SSIM window (sigma = 0.38 h) leaves part of the tiny brain region
 # after erosion.
 metrics:

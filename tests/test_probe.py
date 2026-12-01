@@ -23,7 +23,7 @@ BASELINE = deep_merge(
         "continuation": {
             "bands": [{"frequencies_hz": [30e3]}, {"frequencies_hz": [40e3]}]
         },
-        "optimiser": {"n_iter": 4, "log_every": 2},
+        "optimiser": {"n_iter": 4},
     },
 )
 SWEEP = {"key": "optimiser.n_iter", "values": [4, 10]}
