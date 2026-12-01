@@ -466,6 +466,48 @@ def test_each_run_is_post_processed_when_it_ends(git_repo, tmp_path):
     assert seen == [("00_data-inf", True), ("01_data-10", True)]
 
 
+def test_a_failing_postprocess_does_not_fail_the_run(git_repo, tmp_path, capsys):
+    from odil_wave.experiment.launch import launch
+
+    def broken_postprocess(run_dir: Path) -> None:
+        raise RuntimeError("figure broke")
+
+    spec = write_spec(git_repo)
+    out = tmp_path / "experiment"
+    code = launch(spec, out=out, repo_root=git_repo, postprocess_run=broken_postprocess)
+
+    assert code == 0
+    record = json.loads((out / "experiment.json").read_text())
+    assert [r["status"] for r in record["runs"]] == ["completed", "completed"]
+    assert "[postprocess warning] RuntimeError: figure broke" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("error", ["ConfigError", "RunStartError"])
+def test_a_run_that_cannot_start_is_recorded_as_failed(
+    git_repo, tmp_path, monkeypatch, capsys, error
+):
+    from odil_wave import experiment
+    from odil_wave.experiment import runner
+    from odil_wave.experiment.launch import launch
+
+    real_run_inverse = runner.run_inverse
+
+    def refuse_the_first(config, run_dir, **kwargs):
+        if run_dir.path.name.startswith("00_"):
+            raise getattr(experiment, error)("refused")
+        return real_run_inverse(config, run_dir, **kwargs)
+
+    monkeypatch.setattr(runner, "run_inverse", refuse_the_first)
+    spec = write_spec(git_repo)
+    out = tmp_path / "experiment"
+
+    assert launch(spec, out=out, repo_root=git_repo) == 1
+
+    record = json.loads((out / "experiment.json").read_text())
+    assert [r["status"] for r in record["runs"]] == ["failed", "completed"]
+    assert "[run 00_reg-0] could not start: refused" in capsys.readouterr().out
+
+
 def test_ctrl_c_stops_the_experiment_and_a_rerun_resumes_it(git_repo, tmp_path):
     from odil_wave.experiment.launch import launch
 
