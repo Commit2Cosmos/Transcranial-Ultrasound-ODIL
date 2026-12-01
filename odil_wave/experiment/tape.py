@@ -73,7 +73,7 @@ COLUMNS: Tuple[Column, ...] = (
     Column(
         "lbfgs_iter",
         int,
-        "L-BFGS iterations within the band up to this row (``0`` = start row); fewer than ``iter × inner_max_iter`` when an outer step ends on a tolerance.",
+        "L-BFGS iterations within the band up to this row (``0`` = start row).",
     ),
     Column(
         "wall_s",

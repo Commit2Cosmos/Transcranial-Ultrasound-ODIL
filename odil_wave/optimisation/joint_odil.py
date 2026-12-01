@@ -100,7 +100,8 @@ from .preconditioners import (
     abs_sq,
 )
 
-# torch's strong-Wolfe line-search cap on evaluations per L-BFGS iteration.
+# torch's default strong-Wolfe ``max_ls``; ``max_eval`` allows this many line-search
+# evaluations per L-BFGS iteration, plus one.
 _STRONG_WOLFE_MAX_LS = 25
 
 
@@ -560,7 +561,9 @@ class JointFreqODIL:
             [v_re, v_im, z_param],
             lr=self.lbfgs_lr,
             max_iter=self.inner_max_iter,
-            # Never binds, so splits of one L-BFGS budget give the same iterates.
+            # Binds only if line searches average over _STRONG_WOLFE_MAX_LS
+            # evaluations (torch caps each by the step's remaining budget), so
+            # splits of one L-BFGS budget give the same iterates.
             max_eval=self.inner_max_iter * (_STRONG_WOLFE_MAX_LS + 1),
             history_size=self.history_size,
             line_search_fn=self.line_search_fn,
@@ -586,7 +589,7 @@ class JointFreqODIL:
             n_done = i + 1
             if not reports:
                 continue
-            lbfgs_iter = opt.state[v_re].get("n_iter", 0)
+            lbfgs_iter = opt.state[v_re]["n_iter"]
             it = self._snapshot(n_done, lbfgs_iter, v_re, v_im, z_of())
             if self.verbose:
                 c = it.c_full[self._interior_slice]
