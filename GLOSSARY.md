@@ -194,6 +194,10 @@ _Avoid_: frequency band, when the stage is meant
 The velocity model a band starts from: the run's configured initial model for the first band, the previous band's final model after that.
 _Avoid_: starting model, baseline
 
+**Final model**:
+The velocity model a run ends with: its last band's final iterate. Recovery is judged by comparing it with the true model.
+_Avoid_: recovered model, reconstruction
+
 **Initial wavefield**:
 The values the wavefield block holds before a band's first update.
 _Avoid_: starting wavefield
