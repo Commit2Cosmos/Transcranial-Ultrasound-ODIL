@@ -34,4 +34,5 @@ After writing or updating a record, run
 <!-- index:start -->
 | id | question | variables | answer |
 |---|---|---|---|
+| [0001-default-data-weight](0001-default-data-weight.md) | Default data weight at 125², and does the best weight align in λ̃ or in w_d across 60–120 kHz? | continuation.bands, loss.weights.data | No w_d beats the homogeneous start on rmse_brain, so the rule keeps w_d = 1; transfer inconclusive (argmin at the no-op grid end). |
 <!-- index:end -->

@@ -1,0 +1,494 @@
+{
+  "schema_version": 2,
+  "id": "0001-default-data-weight",
+  "issue": 80,
+  "spec": "configs/experiments/0001-default-data-weight.yaml",
+  "spec_sha256": "b8884eb5a65816c6ff889da8b12905773346390c439452bda57b400cb59b26cc",
+  "commit": "8220aa3e552fbac8505c87872165a6896c1ea7a5",
+  "device": "cpu",
+  "sweep_keys": [
+    "continuation.bands",
+    "loss.weights.data"
+  ],
+  "status": "completed",
+  "started_utc": "2026-12-01T15:36:02Z",
+  "finished_utc": "2026-12-01T16:11:42Z",
+  "runs": [
+    {
+      "index": 0,
+      "label": "60khz_data-1",
+      "dir": "runs/00_60khz_data-1",
+      "values": {
+        "continuation.bands": [
+          {
+            "frequencies_hz": [
+              60000.0
+            ]
+          }
+        ],
+        "loss.weights.data": 1.0
+      },
+      "is_baseline": false,
+      "status": "completed"
+    },
+    {
+      "index": 1,
+      "label": "60khz_data-0.1",
+      "dir": "runs/01_60khz_data-0.1",
+      "values": {
+        "continuation.bands": [
+          {
+            "frequencies_hz": [
+              60000.0
+            ]
+          }
+        ],
+        "loss.weights.data": 0.1
+      },
+      "is_baseline": false,
+      "status": "completed"
+    },
+    {
+      "index": 2,
+      "label": "60khz_data-0.03",
+      "dir": "runs/02_60khz_data-0.03",
+      "values": {
+        "continuation.bands": [
+          {
+            "frequencies_hz": [
+              60000.0
+            ]
+          }
+        ],
+        "loss.weights.data": 0.03
+      },
+      "is_baseline": false,
+      "status": "completed"
+    },
+    {
+      "index": 3,
+      "label": "60khz_data-0.01",
+      "dir": "runs/03_60khz_data-0.01",
+      "values": {
+        "continuation.bands": [
+          {
+            "frequencies_hz": [
+              60000.0
+            ]
+          }
+        ],
+        "loss.weights.data": 0.01
+      },
+      "is_baseline": false,
+      "status": "completed"
+    },
+    {
+      "index": 4,
+      "label": "60khz_data-0.003",
+      "dir": "runs/04_60khz_data-0.003",
+      "values": {
+        "continuation.bands": [
+          {
+            "frequencies_hz": [
+              60000.0
+            ]
+          }
+        ],
+        "loss.weights.data": 0.003
+      },
+      "is_baseline": false,
+      "status": "completed"
+    },
+    {
+      "index": 5,
+      "label": "60khz_data-0.001",
+      "dir": "runs/05_60khz_data-0.001",
+      "values": {
+        "continuation.bands": [
+          {
+            "frequencies_hz": [
+              60000.0
+            ]
+          }
+        ],
+        "loss.weights.data": 0.001
+      },
+      "is_baseline": false,
+      "status": "completed"
+    },
+    {
+      "index": 6,
+      "label": "60khz_data-0.0001",
+      "dir": "runs/06_60khz_data-0.0001",
+      "values": {
+        "continuation.bands": [
+          {
+            "frequencies_hz": [
+              60000.0
+            ]
+          }
+        ],
+        "loss.weights.data": 0.0001
+      },
+      "is_baseline": false,
+      "status": "completed"
+    },
+    {
+      "index": 7,
+      "label": "80khz_data-1",
+      "dir": "runs/07_80khz_data-1",
+      "values": {
+        "continuation.bands": [
+          {
+            "frequencies_hz": [
+              80000.0
+            ]
+          }
+        ],
+        "loss.weights.data": 1.0
+      },
+      "is_baseline": true,
+      "status": "completed"
+    },
+    {
+      "index": 8,
+      "label": "80khz_data-0.1",
+      "dir": "runs/08_80khz_data-0.1",
+      "values": {
+        "continuation.bands": [
+          {
+            "frequencies_hz": [
+              80000.0
+            ]
+          }
+        ],
+        "loss.weights.data": 0.1
+      },
+      "is_baseline": false,
+      "status": "completed"
+    },
+    {
+      "index": 9,
+      "label": "80khz_data-0.03",
+      "dir": "runs/09_80khz_data-0.03",
+      "values": {
+        "continuation.bands": [
+          {
+            "frequencies_hz": [
+              80000.0
+            ]
+          }
+        ],
+        "loss.weights.data": 0.03
+      },
+      "is_baseline": false,
+      "status": "completed"
+    },
+    {
+      "index": 10,
+      "label": "80khz_data-0.01",
+      "dir": "runs/10_80khz_data-0.01",
+      "values": {
+        "continuation.bands": [
+          {
+            "frequencies_hz": [
+              80000.0
+            ]
+          }
+        ],
+        "loss.weights.data": 0.01
+      },
+      "is_baseline": false,
+      "status": "completed"
+    },
+    {
+      "index": 11,
+      "label": "80khz_data-0.003",
+      "dir": "runs/11_80khz_data-0.003",
+      "values": {
+        "continuation.bands": [
+          {
+            "frequencies_hz": [
+              80000.0
+            ]
+          }
+        ],
+        "loss.weights.data": 0.003
+      },
+      "is_baseline": false,
+      "status": "completed"
+    },
+    {
+      "index": 12,
+      "label": "80khz_data-0.001",
+      "dir": "runs/12_80khz_data-0.001",
+      "values": {
+        "continuation.bands": [
+          {
+            "frequencies_hz": [
+              80000.0
+            ]
+          }
+        ],
+        "loss.weights.data": 0.001
+      },
+      "is_baseline": false,
+      "status": "completed"
+    },
+    {
+      "index": 13,
+      "label": "80khz_data-0.0001",
+      "dir": "runs/13_80khz_data-0.0001",
+      "values": {
+        "continuation.bands": [
+          {
+            "frequencies_hz": [
+              80000.0
+            ]
+          }
+        ],
+        "loss.weights.data": 0.0001
+      },
+      "is_baseline": false,
+      "status": "completed"
+    },
+    {
+      "index": 14,
+      "label": "100khz_data-1",
+      "dir": "runs/14_100khz_data-1",
+      "values": {
+        "continuation.bands": [
+          {
+            "frequencies_hz": [
+              100000.0
+            ]
+          }
+        ],
+        "loss.weights.data": 1.0
+      },
+      "is_baseline": false,
+      "status": "completed"
+    },
+    {
+      "index": 15,
+      "label": "100khz_data-0.1",
+      "dir": "runs/15_100khz_data-0.1",
+      "values": {
+        "continuation.bands": [
+          {
+            "frequencies_hz": [
+              100000.0
+            ]
+          }
+        ],
+        "loss.weights.data": 0.1
+      },
+      "is_baseline": false,
+      "status": "completed"
+    },
+    {
+      "index": 16,
+      "label": "100khz_data-0.03",
+      "dir": "runs/16_100khz_data-0.03",
+      "values": {
+        "continuation.bands": [
+          {
+            "frequencies_hz": [
+              100000.0
+            ]
+          }
+        ],
+        "loss.weights.data": 0.03
+      },
+      "is_baseline": false,
+      "status": "completed"
+    },
+    {
+      "index": 17,
+      "label": "100khz_data-0.01",
+      "dir": "runs/17_100khz_data-0.01",
+      "values": {
+        "continuation.bands": [
+          {
+            "frequencies_hz": [
+              100000.0
+            ]
+          }
+        ],
+        "loss.weights.data": 0.01
+      },
+      "is_baseline": false,
+      "status": "completed"
+    },
+    {
+      "index": 18,
+      "label": "100khz_data-0.003",
+      "dir": "runs/18_100khz_data-0.003",
+      "values": {
+        "continuation.bands": [
+          {
+            "frequencies_hz": [
+              100000.0
+            ]
+          }
+        ],
+        "loss.weights.data": 0.003
+      },
+      "is_baseline": false,
+      "status": "completed"
+    },
+    {
+      "index": 19,
+      "label": "100khz_data-0.001",
+      "dir": "runs/19_100khz_data-0.001",
+      "values": {
+        "continuation.bands": [
+          {
+            "frequencies_hz": [
+              100000.0
+            ]
+          }
+        ],
+        "loss.weights.data": 0.001
+      },
+      "is_baseline": false,
+      "status": "completed"
+    },
+    {
+      "index": 20,
+      "label": "100khz_data-0.0001",
+      "dir": "runs/20_100khz_data-0.0001",
+      "values": {
+        "continuation.bands": [
+          {
+            "frequencies_hz": [
+              100000.0
+            ]
+          }
+        ],
+        "loss.weights.data": 0.0001
+      },
+      "is_baseline": false,
+      "status": "completed"
+    },
+    {
+      "index": 21,
+      "label": "120khz_data-1",
+      "dir": "runs/21_120khz_data-1",
+      "values": {
+        "continuation.bands": [
+          {
+            "frequencies_hz": [
+              120000.0
+            ]
+          }
+        ],
+        "loss.weights.data": 1.0
+      },
+      "is_baseline": false,
+      "status": "completed"
+    },
+    {
+      "index": 22,
+      "label": "120khz_data-0.1",
+      "dir": "runs/22_120khz_data-0.1",
+      "values": {
+        "continuation.bands": [
+          {
+            "frequencies_hz": [
+              120000.0
+            ]
+          }
+        ],
+        "loss.weights.data": 0.1
+      },
+      "is_baseline": false,
+      "status": "completed"
+    },
+    {
+      "index": 23,
+      "label": "120khz_data-0.03",
+      "dir": "runs/23_120khz_data-0.03",
+      "values": {
+        "continuation.bands": [
+          {
+            "frequencies_hz": [
+              120000.0
+            ]
+          }
+        ],
+        "loss.weights.data": 0.03
+      },
+      "is_baseline": false,
+      "status": "completed"
+    },
+    {
+      "index": 24,
+      "label": "120khz_data-0.01",
+      "dir": "runs/24_120khz_data-0.01",
+      "values": {
+        "continuation.bands": [
+          {
+            "frequencies_hz": [
+              120000.0
+            ]
+          }
+        ],
+        "loss.weights.data": 0.01
+      },
+      "is_baseline": false,
+      "status": "completed"
+    },
+    {
+      "index": 25,
+      "label": "120khz_data-0.003",
+      "dir": "runs/25_120khz_data-0.003",
+      "values": {
+        "continuation.bands": [
+          {
+            "frequencies_hz": [
+              120000.0
+            ]
+          }
+        ],
+        "loss.weights.data": 0.003
+      },
+      "is_baseline": false,
+      "status": "completed"
+    },
+    {
+      "index": 26,
+      "label": "120khz_data-0.001",
+      "dir": "runs/26_120khz_data-0.001",
+      "values": {
+        "continuation.bands": [
+          {
+            "frequencies_hz": [
+              120000.0
+            ]
+          }
+        ],
+        "loss.weights.data": 0.001
+      },
+      "is_baseline": false,
+      "status": "completed"
+    },
+    {
+      "index": 27,
+      "label": "120khz_data-0.0001",
+      "dir": "runs/27_120khz_data-0.0001",
+      "values": {
+        "continuation.bands": [
+          {
+            "frequencies_hz": [
+              120000.0
+            ]
+          }
+        ],
+        "loss.weights.data": 0.0001
+      },
+      "is_baseline": false,
+      "status": "completed"
+    }
+  ]
+}
