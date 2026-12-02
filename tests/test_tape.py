@@ -23,7 +23,7 @@ from odil_wave import (
     Wavefield,
 )
 from odil_wave.experiment import build_problem, deep_merge, resolve_config
-from odil_wave.experiment.experiment_figures import FINAL_METRICS, OVERLAY_METRICS
+from odil_wave.experiment.experiment_figures import CONVERGENCE_METRICS, METRICS
 from odil_wave.experiment.health import GRAD_NORMS
 from odil_wave.experiment.postprocess import CONTRIBUTION_METRICS
 from odil_wave.experiment.tape import (
@@ -187,7 +187,7 @@ def test_rows_by_band_groups_in_band_order(tiny_two_band_run):
 
 def test_figures_and_health_rules_name_only_tape_columns():
     named = (
-        [column for column, _ in FINAL_METRICS + OVERLAY_METRICS]
+        [m.column for m in METRICS + CONVERGENCE_METRICS]
         + CONTRIBUTION_METRICS
         + list(GRAD_NORMS)
     )
