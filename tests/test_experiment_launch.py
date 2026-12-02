@@ -84,7 +84,7 @@ def test_an_experiment_runs_every_value_into_one_directory(git_repo):
     assert resolved["loss"]["weights"]["reg"] == 1e-6
     assert float(rows[1]["loss.weights.reg"]) == 1e-6
     assert rows[1]["iter_total"] == "1"
-    assert (exp / "figures" / "final_metrics.png").is_file()
+    assert (exp / "figures" / "metric_lines.png").is_file()
 
 
 def test_a_dirty_tree_refuses_to_launch(git_repo, capsys):
@@ -243,7 +243,7 @@ def test_a_factorial_sweep_runs_every_combination(git_repo):
     )
     assert resolved["loss"]["weights"]["reg"] == 1e-6
     assert resolved["loss"]["weights"]["pde"] == 2.0
-    assert (exp / "figures" / "final_metrics.png").is_file()
+    assert (exp / "figures" / "metric_lines.png").is_file()
 
 
 def test_a_version_1_spec_still_loads(git_repo, capsys):
@@ -551,5 +551,5 @@ def test_postprocess_flag_on_an_experiment_redraws_every_run(git_repo, tmp_path)
 
     for run_dir in runs:
         assert (run_dir / "figures" / "convergence.png").is_file()
-    assert (out / "figures" / "accuracy_cost.png").is_file()
+    assert (out / "figures" / "metric_lines.png").is_file()
     assert [r["label"] for r in read_csv(out / "summary.csv")] == ["reg-0", "reg-1e-6"]
