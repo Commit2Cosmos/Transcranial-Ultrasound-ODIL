@@ -12,19 +12,15 @@ contract in the run-layer README.
 
 from __future__ import annotations
 
-import shutil
-import subprocess
 import sys
-import tempfile
 from pathlib import Path
-from typing import Any, Optional, Sequence, Union
-
-import yaml
+from typing import Optional, Sequence, Union
 
 from .bank import read_record
 from .config import ConfigError
 from .rundir import REPO_ROOT, experiment_path, run_git
-from .spec import DEVICE_KEY, device_override
+from .spec import DEVICE_KEY, baseline_device, device_override
+from .worktree import run_at_commit
 
 
 class ReproduceError(RuntimeError):
@@ -57,32 +53,11 @@ def reproduce(
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
-    command = ["uv", "run", "--frozen", "python", "main.py"]
-    command += ["--experiment", spec, "--out", str(target)]
+    args = ["--experiment", spec, "--out", str(target)]
     if overrides:
-        command += ["-o", f"{DEVICE_KEY}={device}"]
-    print(f"reproducing {exp_id} at {commit} into {target}")
-    tmp = Path(tempfile.mkdtemp(prefix=f"reproduce-{exp_id}-"))
-    worktree = tmp / exp_id
-    try:
-        if run_git(root, "worktree", "add", "--detach", str(worktree), commit) is None:
-            print(
-                f"error: can't check out the recorded commit {commit} "
-                f"(fetch it, e.g. its launch/{exp_id} tag)",
-                file=sys.stderr,
-            )
-            return 2
-        try:
-            code = subprocess.run(command, cwd=worktree).returncode
-        except OSError as exc:  # no uv on PATH
-            print(f"error: can't run {command[0]!r}: {exc}", file=sys.stderr)
-            return 2
-    finally:
-        run_git(root, "worktree", "remove", "--force", str(worktree))
-        shutil.rmtree(tmp, ignore_errors=True)
-    # The recorded entry point exits 0 / 1 / 2 like this one; anything else
-    # (a crash, a signal) means a run did not complete.
-    return code if code in (0, 1, 2) else 1
+        args += ["-o", f"{DEVICE_KEY}={device}"]
+    print(f"reproducing {exp_id} at {commit} into {target}", flush=True)
+    return run_at_commit(root, commit, args)
 
 
 def _recorded(root: Path, exp_id: str) -> tuple[str, str]:
@@ -101,17 +76,14 @@ def _recorded(root: Path, exp_id: str) -> tuple[str, str]:
 
 
 def _spec_device(root: Path, commit: str, spec: str) -> str:
-    """The baseline's ``runtime.device`` in the spec as recorded at ``commit``.
-
-    Read from the YAML alone, not resolved by this commit's config code, which
-    may no longer accept an old spec that the recorded entry point does.
-    """
+    """The baseline's ``runtime.device`` in the spec as recorded at ``commit``."""
     text = run_git(root, "show", f"{commit}:{spec}")
     if text is None:
         raise ReproduceError(f"the spec {spec} is not in the recorded commit {commit}")
-    data: Any = yaml.safe_load(text)
-    runtime = (data or {}).get("baseline", {}).get("runtime", {}) or {}
-    return str(runtime.get("device", "cpu"))
+    try:
+        return baseline_device(text)
+    except ConfigError as exc:
+        raise ReproduceError(f"{spec} at {commit}: {exc}") from None
 
 
 def _target(root: Path, exp_id: str, device: str) -> Path:

@@ -21,6 +21,10 @@ A single value change given on the command line, applied on top of the run confi
 The fully specified config of one run: the default config with that run's changes applied, recorded with the run.
 _Avoid_: effective config, final config
 
+**Check config**:
+The small run config that deterministic checks run: the test suite's tiny run, and what a run comparison runs unless told otherwise.
+_Avoid_: default config, when the check config is meant
+
 **Constraint check**:
 A rule a config must satisfy for the grid, time step, source and transducers to resolve the problem; a failed check warns or refuses the run. Distinct from the optimiser health check, which watches a run as it goes.
 _Avoid_: sanity check, validation warning
@@ -48,6 +52,9 @@ _Avoid_: experiment config, sweep file
 
 **Experiment id**:
 The number and short name reserved for an experiment when it is launched, shared by its spec, its runs' directory and its record.
+
+**Launch commit**:
+The commit every run of an experiment runs at, whatever uncommitted changes the working tree holds. A resumed experiment runs at it too.
 
 **Scratch run**:
 A run made from code with uncommitted changes, for trying things out. No experiment record may cite it.
@@ -186,6 +193,10 @@ _Avoid_: frequency band, when the stage is meant
 **Initial model**:
 The velocity model a band starts from: the run's configured initial model for the first band, the previous band's final model after that.
 _Avoid_: starting model, baseline
+
+**Final model**:
+The velocity model a run ends with: its last band's final iterate. Recovery is judged by comparing it with the true model.
+_Avoid_: recovered model, reconstruction
 
 **Initial wavefield**:
 The values the wavefield block holds before a band's first update.

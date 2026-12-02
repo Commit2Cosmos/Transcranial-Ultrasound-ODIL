@@ -1,6 +1,9 @@
 """``main.py --experiment <spec>``: an experiment spec run into one experiment
 directory, driven through ``main.main`` with the code's repository stood in by a
-throwaway git repo (the spec committed in it)."""
+throwaway git repo (the spec committed in it).
+
+Every test here runs the launch in-process, as the entry point does inside the
+launch commit's worktree; ``test_launch_commit.py`` covers the worktree."""
 
 from __future__ import annotations
 
@@ -15,13 +18,20 @@ import pytest
 import yaml
 
 import main
-from conftest import TINY_RUN_CONFIG, git
+from conftest import TINY_RUN_CONFIG, commit_all, git
 from odil_wave.experiment import deep_merge
 from odil_wave.experiment.rundir import SCHEMA_VERSION
+from odil_wave.experiment.worktree import PINNED_ENV
 
 # One outer iteration keeps each run to about a second.
 BASELINE = deep_merge(TINY_RUN_CONFIG, {"optimiser": {"n_iter": 1}})
 REG_SWEEP = {"key": "loss.weights.reg", "values": [0.0, 1.0e-6]}
+
+
+@pytest.fixture(autouse=True)
+def pinned(monkeypatch) -> None:
+    """Run as the entry point does in the launch commit's worktree."""
+    monkeypatch.setenv(PINNED_ENV, "1")
 
 
 def write_spec(repo: Path, exp_id: str = "0001-reg", *, commit=True, **fields) -> Path:
@@ -41,23 +51,6 @@ def write_spec(repo: Path, exp_id: str = "0001-reg", *, commit=True, **fields) -
     if commit:
         commit_all(repo, f"spec {exp_id}")
     return path
-
-
-def commit_all(repo: Path, message: str) -> None:
-    git(repo, "add", ".")
-    git(
-        repo,
-        "-c",
-        "user.name=test",
-        "-c",
-        "user.email=test@example.com",
-        "-c",
-        "commit.gpgsign=false",
-        "commit",
-        "-q",
-        "-m",
-        message,
-    )
 
 
 def read_csv(path: Path) -> list:
@@ -91,7 +84,7 @@ def test_an_experiment_runs_every_value_into_one_directory(git_repo):
     assert resolved["loss"]["weights"]["reg"] == 1e-6
     assert float(rows[1]["loss.weights.reg"]) == 1e-6
     assert rows[1]["iter_total"] == "1"
-    assert (exp / "figures" / "final_metrics.png").is_file()
+    assert (exp / "figures" / "metric_lines.png").is_file()
 
 
 def test_a_dirty_tree_refuses_to_launch(git_repo, capsys):
@@ -250,7 +243,7 @@ def test_a_factorial_sweep_runs_every_combination(git_repo):
     )
     assert resolved["loss"]["weights"]["reg"] == 1e-6
     assert resolved["loss"]["weights"]["pde"] == 2.0
-    assert (exp / "figures" / "final_metrics.png").is_file()
+    assert (exp / "figures" / "metric_lines.png").is_file()
 
 
 def test_a_version_1_spec_still_loads(git_repo, capsys):
@@ -558,5 +551,5 @@ def test_postprocess_flag_on_an_experiment_redraws_every_run(git_repo, tmp_path)
 
     for run_dir in runs:
         assert (run_dir / "figures" / "convergence.png").is_file()
-    assert (out / "figures" / "accuracy_cost.png").is_file()
+    assert (out / "figures" / "metric_lines.png").is_file()
     assert [r["label"] for r in read_csv(out / "summary.csv")] == ["reg-0", "reg-1e-6"]

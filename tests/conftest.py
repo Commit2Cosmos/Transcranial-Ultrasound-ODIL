@@ -1,7 +1,10 @@
 """Shared fixtures for the odil_wave test-suite."""
 
+import os
+import stat
 import subprocess
 import sys
+import textwrap
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -144,9 +147,15 @@ def make_git_repo(path: Path) -> Path:
     (path / ".gitignore").write_text("outputs/\n")
     (path / "uv.lock").write_text("# a stand-in lockfile\n")
     (path / "tracked.txt").write_text("committed\n")
-    git(path, "add", ".")
+    commit_all(path, "init")
+    return path
+
+
+def commit_all(repo: Path, message: str) -> str:
+    """Commit everything in ``repo``'s tree; return the new HEAD."""
+    git(repo, "add", ".")
     git(
-        path,
+        repo,
         "-c",
         "user.name=test",
         "-c",
@@ -156,15 +165,45 @@ def make_git_repo(path: Path) -> Path:
         "commit",
         "-q",
         "-m",
-        "init",
+        message,
     )
-    return path
+    return git(repo, "rev-parse", "HEAD")
 
 
 @pytest.fixture
 def git_repo(tmp_path) -> Path:
     """A clean throwaway git repo standing in for the code's repository."""
     return make_git_repo(tmp_path / "repo")
+
+
+# ``uv`` stand-in: records its argv in $UV_LOG, then runs ``python <rest>``
+# like ``uv run``.
+STUB_UV = textwrap.dedent(
+    f"""\
+    #!{sys.executable}
+    import json, os, sys
+
+    args = sys.argv[1:]
+    with open(os.environ["UV_LOG"], "w") as f:
+        json.dump(args, f)
+    assert args[:3] == ["run", "--frozen", "python"], args
+    os.execv(sys.executable, [sys.executable, *args[3:]])
+    """
+)
+
+
+@pytest.fixture
+def stub_uv(tmp_path, monkeypatch) -> Path:
+    """A stub ``uv`` first on ``PATH``, running this interpreter; returns the
+    file its last argv is written to."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    uv = bin_dir / "uv"
+    uv.write_text(STUB_UV)
+    uv.chmod(uv.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("UV_LOG", str(tmp_path / "uv.json"))
+    return tmp_path / "uv.json"
 
 
 @pytest.fixture
