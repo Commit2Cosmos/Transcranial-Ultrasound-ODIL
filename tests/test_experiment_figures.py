@@ -291,7 +291,7 @@ def test_recovery_is_the_true_model_then_each_final_model(categorical_experiment
     fields = [c_star, final_c(dirs["two-bands"]), final_c(dirs["one-band"])]
     for ax, field in zip(axes, fields):
         image = ax.get_images()[0]
-        np.testing.assert_allclose(np.asarray(image.get_array()).T, field)
+        np.testing.assert_array_equal(np.asarray(image.get_array()).T, field)
         assert image.get_clim() == (norm.vmin, norm.vmax)
 
 
@@ -304,7 +304,7 @@ def test_recovery_grid_is_each_final_model_at_its_swept_values(grid_experiment):
     axes = image_axes(fig)
     for ax, label in zip(axes, GRID_CELLS):
         image = ax.get_images()[0]
-        np.testing.assert_allclose(
+        np.testing.assert_array_equal(
             np.asarray(image.get_array()).T, final_c(dirs[label])
         )
     assert [ax.get_title() for ax in axes[:2]] == GRID_COLUMNS
@@ -349,8 +349,18 @@ def test_metrics_table_is_each_runs_final_and_change_from_its_start(
         [cells[i, j].get_text().get_text() for j in range(n_cols)] for i in range(3)
     ]
     # No change from the start row for pde_rel_residual or wall_s.
-    assert text[0] == ["run"] + [
-        h for t in METRIC_TITLES for h in [t, "vs start"][: 1 if t[0] in "pw" else 2]
+    assert text[0] == [
+        "run",
+        "rmse_brain [m/s]",
+        "vs start",
+        "ssim_brain",
+        "vs start",
+        "rmse_skull [m/s]",
+        "vs start",
+        "rel_data_residual",
+        "vs start",
+        "pde_rel_residual",
+        "wall_s [s]",
     ]
     assert [row[0] for row in text[1:]] == ["two-bands (baseline)", "one-band"]
     for i, label in enumerate(["two-bands", "one-band"], start=1):
@@ -379,8 +389,8 @@ def test_metric_lines_are_the_final_metrics_against_a_numeric_key(
         column = title.split()[0]
         assert ax.get_xlabel() == REG
         (line,) = ax.get_lines()
-        np.testing.assert_allclose(line.get_xdata(), [0.0, 1e-7, 1e-6])
-        np.testing.assert_allclose(line.get_ydata(), [r[column] for r in finals])
+        np.testing.assert_array_equal(line.get_xdata(), [0.0, 1e-7, 1e-6])
+        np.testing.assert_array_equal(line.get_ydata(), [r[column] for r in finals])
         # 0 and a decade of positive weights: a symmetric log axis.
         assert ax.get_xscale() == "symlog"
 
@@ -394,8 +404,8 @@ def test_metric_lines_of_a_grid_are_one_line_per_row(grid_experiment):
     assert [t.get_text() for t in ax.get_legend().get_texts()] == GRID_ROWS
     for row, labels in zip(GRID_ROWS, [GRID_CELLS[:2], GRID_CELLS[2:]]):
         line = labelled(ax, row)
-        np.testing.assert_allclose(line.get_xdata(), [0.0, 1e-6])
-        np.testing.assert_allclose(
+        np.testing.assert_array_equal(line.get_xdata(), [0.0, 1e-6])
+        np.testing.assert_array_equal(
             line.get_ydata(), [tape_rows(dirs[k])[-1]["rmse_brain"] for k in labels]
         )
 
@@ -409,9 +419,9 @@ CONVERGENCE_COLUMNS = [
 
 
 def assert_convergence_line(line, rows: list, column: str) -> None:
-    np.testing.assert_allclose(line.get_xdata(), [r["n_evaluations"] for r in rows])
+    np.testing.assert_array_equal(line.get_xdata(), [r["n_evaluations"] for r in rows])
     ys = [np.nan if r[column] is None else r[column] for r in rows]
-    np.testing.assert_allclose(line.get_ydata(), ys)
+    np.testing.assert_array_equal(line.get_ydata(), ys)
 
 
 def test_convergence_overlay_is_one_line_per_run_against_n_evaluations(
@@ -457,11 +467,11 @@ X_NODES = np.linspace(0.0, 0.05, 20)  # the tiny interior's nodes
 
 
 def assert_profile(ax, table: list, label: str, line_label: str, c_star, c) -> None:
-    np.testing.assert_allclose(labelled(ax, line_label).get_ydata(), c)
+    np.testing.assert_array_equal(labelled(ax, line_label).get_ydata(), c)
     rows = [r for r in table if r["label"] == label]
     np.testing.assert_allclose([r["x_m"] for r in rows], X_NODES)
-    np.testing.assert_allclose([r["c"] for r in rows], c, rtol=1e-6)
-    np.testing.assert_allclose([r["c_star"] for r in rows], c_star, rtol=1e-6)
+    np.testing.assert_array_equal([r["c"] for r in rows], c)
+    np.testing.assert_array_equal([r["c_star"] for r in rows], c_star)
 
 
 def test_profile_overlay_is_truth_and_each_runs_horizontal_profile(
@@ -476,7 +486,7 @@ def test_profile_overlay_is_truth_and_each_runs_horizontal_profile(
     plot = experiment_figures.profile_overlay(exp)
 
     ax = plot.figure.axes[0]
-    np.testing.assert_allclose(labelled(ax, "c*").get_ydata(), c_star)
+    np.testing.assert_array_equal(labelled(ax, "c*").get_ydata(), c_star)
     for label, run_dir in dirs.items():
         assert_profile(ax, plot.table, label, label, c_star, final_c(run_dir)[:, jc])
 
@@ -495,7 +505,7 @@ def test_profiles_faceted_is_a_panel_per_group_and_a_line_per_value(
     panels = plot.figure.axes[:2]
     for i, ax in enumerate(panels):
         assert ax.get_ylabel().startswith(GRID_ROWS[i])
-        np.testing.assert_allclose(labelled(ax, "c*").get_ydata(), c_star)
+        np.testing.assert_array_equal(labelled(ax, "c*").get_ydata(), c_star)
         for value, label in zip(GRID_COLUMNS, GRID_CELLS[2 * i : 2 * i + 2]):
             c = final_c(dirs[label])[:, jc]
             assert_profile(ax, plot.table, label, value, c_star, c)

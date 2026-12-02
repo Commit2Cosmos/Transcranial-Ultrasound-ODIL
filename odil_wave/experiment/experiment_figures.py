@@ -9,18 +9,18 @@ run has no final model to compare. Launch post-processing calls it after
 ``summary.csv`` (``launch.postprocess_experiment_level``).
 
 As with the per-run set (:mod:`~odil_wave.experiment.postprocess`), the set is
-fixed in code (:data:`EXPERIMENT_PLOTS`), each figure a function
-``(experiment, scales) -> Plot | None``, and colour scales come from the truth
-alone, which every run of an experiment shares. Which figures an experiment
-gets depends on where its swept keys go (:class:`SweepAxes`): recovery first,
-then the metrics that rank the runs, then convergence and profiles.
+fixed in code, each figure a function ``(experiment, scales) -> Plot | None``,
+and colour scales come from the truth alone, which every run of an experiment
+shares. The set depends on where the swept keys go (:class:`SweepAxes`,
+:func:`experiment_plots`): recovery first, then the metrics that rank the runs,
+then convergence and profiles.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 from matplotlib import colormaps
@@ -158,6 +158,27 @@ class Metric:
     def title(self) -> str:
         return self.column + (f" [{self.unit}]" if self.unit else "")
 
+    def format(self, v: Optional[float]) -> str:
+        """A value as table text."""
+        if v is None:
+            return "–"
+        if self.log:
+            return f"{v:.1e}"
+        if not self.unit:
+            return f"{v:.3f}"
+        return f"{v:.0f}" if abs(v) >= 100 else f"{v:.1f}"
+
+    def change(self, v: Optional[float], start: Optional[float]) -> Tuple[str, float]:
+        """The change of ``v`` from ``start`` as text (``×ratio`` when log,
+        else ``+Δ (+%)``) and a score, positive when better and 0 without one."""
+        if v is None or not start:
+            return "–", 0.0
+        sign = 1 if self.higher_is_better else -1
+        if self.log:
+            return f"×{v / start:.2g}", sign * float(np.log10(v / start))
+        d = v - start
+        return f"{d:+.3g} ({d / abs(start):+.0%})", sign * d / abs(start)
+
 
 # The final metrics, in the order every figure shows them.
 METRICS = [
@@ -181,31 +202,40 @@ def _numeric(values: List[Any]) -> bool:
     return all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in values)
 
 
-def _spans_decade(values: List[float]) -> bool:
+def _log_scale(values: List[float]) -> Optional[str]:
+    """``log`` when the nonzero values span a decade or more and all are
+    positive, ``symlog`` when they span one with a ``0`` or a negative,
+    else ``None``."""
     nonzero = [abs(v) for v in values if v != 0]
-    return len(nonzero) >= 2 and max(nonzero) >= 10 * min(nonzero)
+    if len(nonzero) < 2 or max(nonzero) < 10 * min(nonzero):
+        return None
+    return "log" if all(v > 0 for v in values) else "symlog"
+
+
+def _linthresh(values: List[float]) -> float:
+    """The smallest nonzero magnitude: a ``symlog`` scale is linear up to it,
+    so a swept ``0`` shows."""
+    return min(abs(v) for v in values if v != 0)
 
 
 def _value_axis(ax, values: List[float]) -> None:
-    """A log-like x axis when the nonzero values span a decade or more:
-    ``log`` when all are positive, else ``symlog`` linear up to the smallest
-    nonzero magnitude (so a swept ``0`` shows)."""
-    if not _spans_decade(values):
-        return
-    if all(v > 0 for v in values):
+    """A log-like x axis over swept values (:func:`_log_scale`)."""
+    scale = _log_scale(values)
+    if scale == "log":
         ax.set_xscale("log")
-    else:
-        ax.set_xscale("symlog", linthresh=min(abs(v) for v in values if v != 0))
+    elif scale == "symlog":
+        ax.set_xscale("symlog", linthresh=_linthresh(values))
 
 
 def _value_norm(values: List[float]) -> Normalize:
     """A colour scale over swept values, log-like as :func:`_value_axis`."""
     lo, hi = min(values), max(values)
-    if not _spans_decade(values):
-        return Normalize(lo, hi)
-    if all(v > 0 for v in values):
+    scale = _log_scale(values)
+    if scale == "log":
         return LogNorm(lo, hi)
-    return SymLogNorm(min(abs(v) for v in values if v != 0), vmin=lo, vmax=hi)
+    if scale == "symlog":
+        return SymLogNorm(_linthresh(values), vmin=lo, vmax=hi)
+    return Normalize(lo, hi)
 
 
 def value_label(value: Any) -> str:
@@ -223,8 +253,8 @@ def value_label(value: Any) -> str:
 # --------------------------------------------------------------------------- #
 def recovery(exp: SavedExperiment, scales: Optional[ColourScales]) -> Optional[Plot]:
     """The true model, then each run's final model, on the truth's velocity
-    scale; without a group key."""
-    if exp.axes.group is not None or exp.problem is None or scales is None:
+    scale."""
+    if exp.problem is None or scales is None:
         return None
     n = len(exp.runs) + 1
     fig = Figure(figsize=(4.2 * n + 1, 4.4), layout="constrained")
@@ -245,9 +275,9 @@ def recovery_grid(
     exp: SavedExperiment, scales: Optional[ColourScales]
 ) -> Optional[Plot]:
     """Each run's final model on the truth's velocity scale, rows the group
-    key's values and columns the x key's; with a group key."""
+    key's values and columns the x key's."""
     sweep = exp.axes
-    if sweep.group is None or exp.problem is None or scales is None:
+    if exp.problem is None or scales is None:
         return None
     rows, cols = exp.values_of(sweep.group), exp.values_of(sweep.x)
     size, gap = 2.0, 0.12  # panel side and gap between panels [in]
@@ -295,35 +325,11 @@ def recovery_grid(
 # --------------------------------------------------------------------------- #
 # Ranking the runs
 # --------------------------------------------------------------------------- #
-def _format(v: Optional[float], m: Metric) -> str:
-    if v is None:
-        return "–"
-    if m.log:
-        return f"{v:.1e}"
-    if not m.unit:
-        return f"{v:.3f}"
-    return f"{v:.0f}" if abs(v) >= 100 else f"{v:.1f}"
-
-
-def _vs_start(v: Optional[float], start: Optional[float], m: Metric):
-    """A final value's change from the start row as text (``×ratio`` for a log
-    metric, else ``+Δ (+%)``) and a score, positive when better."""
-    if v is None or not start:
-        return "–", 0.0
-    sign = 1 if m.higher_is_better else -1
-    if m.log:
-        return f"×{v / start:.2g}", sign * float(np.log10(v / start))
-    d = v - start
-    return f"{d:+.3g} ({d / abs(start):+.0%})", sign * d / abs(start)
-
-
 def metrics_table(
     exp: SavedExperiment, scales: Optional[ColourScales] = None
 ) -> Optional[Plot]:
     """A table of each run's final :data:`METRICS` and their change from the
-    run's start row, coloured green better and red worse; without an x key."""
-    if exp.axes.x is not None:
-        return None
+    run's start row, coloured green better and red worse."""
     header = ["run"]
     for m in METRICS:
         header += [m.title, "vs start"] if m.vs_start else [m.title]
@@ -333,10 +339,10 @@ def metrics_table(
         row_text, row_colours = [r.title], ["white"]
         for m in METRICS:
             final = r.final[m.column]
-            row_text.append(_format(final, m))
+            row_text.append(m.format(final))
             row_colours.append("white")
             if m.vs_start:
-                change, score = _vs_start(final, r.run.tape[0][m.column], m)
+                change, score = m.change(final, r.run.tape[0][m.column])
                 row_text.append(change)
                 row_colours.append(
                     "white" if score == 0 else cmap(0.5 + 0.45 * np.tanh(2 * score))
@@ -368,14 +374,18 @@ def metrics_table(
     return Plot("metrics_table", fig)
 
 
+def _spread(i: int, n: int) -> float:
+    """The ``i``-th of ``n`` positions on a sequential colormap, its pale
+    ends left out."""
+    return 0.1 + 0.75 * i / max(n - 1, 1)
+
+
 def metric_lines(
     exp: SavedExperiment, scales: Optional[ColourScales] = None
 ) -> Optional[Plot]:
     """Each final :data:`METRICS` against the x key, one line per value of
-    the group key; with an x key."""
+    the group key."""
     sweep = exp.axes
-    if sweep.x is None:
-        return None
     xs = exp.values_of(sweep.x)
     groups = [None] if sweep.group is None else exp.values_of(sweep.group)
     cmap = colormaps["plasma"]
@@ -392,9 +402,7 @@ def metric_lines(
                 xs,
                 ys,
                 "o-",
-                color="C0"
-                if group is None
-                else cmap(0.1 + 0.75 * i / (len(groups) - 1 or 1)),
+                color="C0" if group is None else cmap(_spread(i, len(groups))),
                 label="final" if group is None else value_label(group),
             )
         _value_axis(ax, xs)
@@ -425,9 +433,7 @@ def convergence_overlay(
     exp: SavedExperiment, scales: Optional[ColourScales] = None
 ) -> Optional[Plot]:
     """:data:`CONVERGENCE_METRICS` against ``n_evaluations`` (the fair cost
-    axis), one line per run; without a group key."""
-    if exp.axes.group is not None:
-        return None
+    axis), one line per run."""
     fig = Figure(figsize=(20, 4.5), layout="constrained")
     for ax, m in zip(fig.subplots(1, len(CONVERGENCE_METRICS)), CONVERGENCE_METRICS):
         for k, r in enumerate(exp.runs):
@@ -447,10 +453,8 @@ def convergence_faceted(
 ) -> Optional[Plot]:
     """:data:`CONVERGENCE_METRICS` against ``n_evaluations``, a row of panels
     per value of the group key and a line per value of the x key, coloured
-    by it; with a group key."""
+    by it."""
     sweep = exp.axes
-    if sweep.group is None:
-        return None
     rows, xs = exp.values_of(sweep.group), exp.values_of(sweep.x)
     norm, cmap = _value_norm(xs), colormaps["viridis"]
     fig = Figure(figsize=(17, 2.6 * len(rows) + 0.8), layout="constrained")
@@ -512,9 +516,8 @@ def profile_overlay(
     exp: SavedExperiment, scales: Optional[ColourScales] = None
 ) -> Optional[Plot]:
     """Truth and each run's final ``c`` along the horizontal line through the
-    head region's centre, the samples in ``profile_overlay.csv``; without a
-    group key."""
-    if exp.axes.group is not None or exp.problem is None:
+    head region's centre, the samples in ``profile_overlay.csv``."""
+    if exp.problem is None:
         return None
     _, jc = head_centre(exp.problem)
     x, y = exp.runs[0].run.interior_axes
@@ -541,10 +544,9 @@ def profiles_faceted(
 ) -> Optional[Plot]:
     """Truth and each run's final ``c`` along the horizontal line through the
     head region's centre, a panel per value of the group key and a line per
-    value of the x key, the samples in ``profiles_faceted.csv``; with a group
-    key."""
+    value of the x key, the samples in ``profiles_faceted.csv``."""
     sweep = exp.axes
-    if sweep.group is None or exp.problem is None:
+    if exp.problem is None:
         return None
     rows, xs = exp.values_of(sweep.group), exp.values_of(sweep.x)
     norm, cmap = _value_norm(xs), colormaps["viridis"]
@@ -581,17 +583,33 @@ def profiles_faceted(
     return Plot("profiles_faceted", fig, table)
 
 
-# The per-experiment set, in drawing order.
-EXPERIMENT_PLOTS: List[ExperimentPlotFn] = [
+# The per-experiment set of each sweep shape, in drawing order: no x key, an
+# x key alone, and an x key with a group key.
+CATEGORICAL_PLOTS: List[ExperimentPlotFn] = [
     recovery,
-    recovery_grid,
     metrics_table,
+    convergence_overlay,
+    profile_overlay,
+]
+LINE_PLOTS: List[ExperimentPlotFn] = [
+    recovery,
     metric_lines,
     convergence_overlay,
-    convergence_faceted,
     profile_overlay,
+]
+GRID_PLOTS: List[ExperimentPlotFn] = [
+    recovery_grid,
+    metric_lines,
+    convergence_faceted,
     profiles_faceted,
 ]
+
+
+def experiment_plots(sweep: SweepAxes) -> List[ExperimentPlotFn]:
+    """The figure set of an experiment whose swept keys go to ``sweep``."""
+    if sweep.x is None:
+        return CATEGORICAL_PLOTS
+    return LINE_PLOTS if sweep.group is None else GRID_PLOTS
 
 
 def postprocess_experiment_figures(exp_dir: PathLike) -> List[Path]:
@@ -603,7 +621,7 @@ def postprocess_experiment_figures(exp_dir: PathLike) -> List[Path]:
         return []
     scales = ColourScales.of_run(exp.runs[0].run)
     written: List[Path] = []
-    for draw in EXPERIMENT_PLOTS:
+    for draw in experiment_plots(exp.axes):
         plot = draw(exp, scales)
         if plot is not None:
             written += save_plot(plot, exp.path / "figures")
