@@ -128,6 +128,7 @@ Final iterate, from `summary.csv`. All runs completed. `sat_frac` 0.0049 is 76 o
   - At 80 kHz the argmin is `w_d = 1e-4` (26.33, −46 % against 49.02).
   - Its `rmse_skull` is 6.0 % worse (1328 against 1253), past the 5 % guard.
   - The hypothesis's predicted interior optimum (1e-3 to 1e-1) was not found.
+  - **`w_d = 1e-3` is a viable candidate** (human gate): the lowest `rmse_brain` among runs that move (30.28, −38 %), no transducer collapse (`sat_frac` 0), `rmse_skull` 4.5 % worse (1309). The default stays 1 for now.
 - **Decision rule, transfer: inconclusive.** Every band's argmin is the 1e-4 grid end, and those runs never moved (next Surprise).
   - Among the runs that moved, every band's lowest `rmse_brain` is also at the 1e-3 end.
 - **The skull is not recovered at any weight or band.**
