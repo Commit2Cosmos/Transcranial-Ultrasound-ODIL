@@ -49,6 +49,9 @@ _Avoid_: experiment config, sweep file
 **Experiment id**:
 The number and short name reserved for an experiment when it is launched, shared by its spec, its runs' directory and its record.
 
+**Launch commit**:
+The commit every run of an experiment runs at, whatever uncommitted changes the working tree holds. A resumed experiment runs at it too.
+
 **Scratch run**:
 A run made from code with uncommitted changes, for trying things out. No experiment record may cite it.
 

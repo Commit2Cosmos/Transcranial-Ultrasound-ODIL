@@ -1,6 +1,8 @@
 """Launch an experiment: run every run of an experiment spec into one directory.
 
-``main.py --experiment <spec>`` calls :func:`launch`. The runs execute in
+``main.py --experiment <spec>`` calls :func:`launch_at_commit`, which runs the
+entry point again in a detached worktree at the launch commit (``worktree.py``);
+there, and for ``--dry-run``, it calls :func:`launch`. The runs execute in
 the spec's order, each into ``runs/<idx>_<label>/`` of the experiment directory
 ``outputs/experiments/NNNN-slug[_cuda|_mps]/``, which also holds a verbatim
 ``spec.yaml``, ``experiment.json`` (provenance and per-run status) and
@@ -32,8 +34,16 @@ from .rundir import (
     write_json,
 )
 from .saved import load_final_metrics
-from .spec import ExperimentSpec, SweepRun, format_value, load_spec
+from .spec import (
+    DEVICE_KEY,
+    ExperimentSpec,
+    SweepRun,
+    baseline_device,
+    format_value,
+    load_spec,
+)
 from .tape import TAPE_COLUMNS
+from .worktree import run_at_commit
 
 # An extra per-run hook, called with each run directory once its run ends.
 # ``run_inverse`` already draws each run's figures, so a launch needs none;
@@ -88,6 +98,49 @@ def launch(
         return 2
     print(f"\nexperiment {status}: {exp_dir}")
     return 0 if status == "completed" else 1
+
+
+def launch_at_commit(
+    spec_path: Union[str, Path],
+    *,
+    out: Optional[Union[str, Path]] = None,
+    repo_root: Optional[Union[str, Path]] = None,
+    device: Optional[str] = None,
+) -> int:
+    """Launch the spec at ``spec_path`` at its launch commit: HEAD's, or the
+    commit of the experiment it resumes, whatever the tree's uncommitted changes.
+
+    Runs :func:`launch` in a detached worktree of ``repo_root`` at that commit,
+    via the commit's own entry point, so changes made before or during the
+    launch never reach its runs. Returns the exit code as :func:`launch` does.
+    """
+    from odil_wave.device import DeviceUnavailableError, resolve_device
+
+    root = Path(repo_root) if repo_root is not None else REPO_ROOT
+    try:
+        rel = _spec_relpath(Path(spec_path), root)
+        head = run_git(root, "rev-parse", "HEAD")
+        if head is None:
+            raise RunStartError(f"{root} is not a git repository")
+        text = run_git(root, "show", f"HEAD:{rel}")
+        if text is None:
+            raise _uncommitted(spec_path, root)
+        device_type = resolve_device(device or baseline_device(text)).type
+        exp_dir = (
+            Path(out)
+            if out is not None
+            else experiment_path(root, Path(rel).stem, device_type)
+        ).resolve()
+        commit = _resumed_commit(exp_dir) or head.strip()
+    except (RunStartError, ConfigError, DeviceUnavailableError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+    args = ["--experiment", rel, "--out", str(exp_dir)]
+    if device is not None:
+        args += ["-o", f"{DEVICE_KEY}={device}"]
+    print(f"launch commit: {commit}", flush=True)
+    return run_at_commit(root, commit, args)
 
 
 def run_experiment(
@@ -245,15 +298,39 @@ def _value_text(value: Any) -> str:
 
 def _committed_spec(spec: ExperimentSpec, repo_root: Path) -> str:
     """The spec's path relative to ``repo_root``, where it must be committed."""
-    try:
-        rel = spec.path.resolve().relative_to(repo_root.resolve()).as_posix()
-    except ValueError:
-        rel = None
-    if rel is None or run_git(repo_root, "ls-files", "--error-unmatch", rel) is None:
-        raise RunStartError(
-            f"the spec {spec.path} must be committed in {repo_root} before launch"
-        )
+    rel = _spec_relpath(spec.path, repo_root)
+    if run_git(repo_root, "ls-files", "--error-unmatch", rel) is None:
+        raise _uncommitted(spec.path, repo_root)
     return rel
+
+
+def _spec_relpath(path: Path, repo_root: Path) -> str:
+    """``path`` relative to ``repo_root``, which must hold it."""
+    try:
+        return path.resolve().relative_to(repo_root.resolve()).as_posix()
+    except ValueError:
+        raise _uncommitted(path, repo_root) from None
+
+
+def _uncommitted(path: Union[str, Path], repo_root: Path) -> RunStartError:
+    return RunStartError(
+        f"the spec {path} must be committed in {repo_root} before launch"
+    )
+
+
+def _resumed_commit(exp_dir: Path) -> Optional[str]:
+    """The ``commit`` of the experiment record in ``exp_dir``, ``None`` if
+    it holds none; :class:`RunStartError` for a record without one."""
+    path = exp_dir / "experiment.json"
+    if not path.is_file():
+        return None
+    try:
+        commit = load_experiment_record(path).get("commit")
+    except SchemaVersionError as exc:
+        raise RunStartError(str(exc)) from None
+    if not isinstance(commit, str) or not commit:
+        raise RunStartError(f"{path} names no commit to resume the experiment at")
+    return commit
 
 
 def _resumable_record(
