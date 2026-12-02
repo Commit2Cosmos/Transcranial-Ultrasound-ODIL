@@ -113,15 +113,15 @@ Final iterate, from `summary.csv`. All runs completed. `sat_frac` 0.0049 is 76 o
 
 **Start row** of the Baseline (`07_80khz_data-1`, homogeneous 1500 m/s): `rmse_brain` 26.33, `rmse_skull` 1328 (`bias_skull` −1280), `ssim_brain` 0.482, `sat_frac` 0, `rel_data_residual` 0.742, `rel_wavefield_error` 0.897.
 
-![Final metrics per run, against the start row](0001-default-data-weight/final_metrics.png)
+![Final models, one row per band, one column per w_d](0001-default-data-weight/recovery_grid.png)
 
-![Recovered − truth, every run](0001-default-data-weight/difference_maps.png)
+![Final metrics against w_d, one line per band](0001-default-data-weight/metric_lines.png)
 
-![Convergence per run](0001-default-data-weight/convergence_overlay.png)
+![Convergence per run](0001-default-data-weight/convergence_faceted.png)
 
 ## Conclusions supported
 
-- **No data weight beats the homogeneous starting model in the brain.** Every run whose model moves ends above the start row's `rmse_brain` (26.33) and below its `ssim_brain` (0.482), in every band (table; `final_metrics.png`).
+- **No data weight beats the homogeneous starting model in the brain.** Every run whose model moves ends above the start row's `rmse_brain` (26.33) and below its `ssim_brain` (0.482), in every band (table; `metric_lines.png`).
   - So the primary metric ranks weights by how little damage they do, not by how much they recover.
   - Lower `w_d` moves the model less (narrower `c_min`/`c_max`) and does less damage: at 80 kHz, `rmse_brain` 49.0 at `w_d = 1` against 30.3 at 1e-3.
 - **Decision rule, default: `w_d` stays 1.**
@@ -139,7 +139,7 @@ Final iterate, from `summary.csv`. All runs completed. `sat_frac` 0.0049 is 76 o
   - `sat_frac` = 0.0049, i.e. 76 cells, the transducer count, with `c_min` at 1300, in every band at high `w_d`. It is 0 below a band-dependent threshold: 60 kHz ≤ 1e-2, 80 kHz ≤ 3e-3, 100 and 120 kHz ≤ 1e-3.
   - In λ̃ = λ̃₀/w_d, the collapse is gone at λ̃ ≥ 0.089, 0.13, 0.20, 0.13 and present at λ̃ ≤ 0.030, 0.040, 0.067, 0.044. One λ̃ threshold, between 0.067 and 0.089, separates all four bands. In `w_d` the threshold moves 10×.
   - This metric was not the pre-registered transfer readout, so it is post hoc. But it points to **λ̃ alignment**, and it supports H1: the transducers absorb the PDE/data tension when the PDE weight is low.
-- **Outside the skull, every run that moves fills the water with ±60 m/s ringing**, densest at high `w_d` and high frequency (`difference_maps.png`). The 60 kHz runs at `w_d` ≤ 3e-3 are the cleanest.
+- **Outside the skull, every run that moves fills the water with ringing**, densest at high `w_d`, with bright high-speed spots on the transducer ring where the collapse is (`recovery_grid.png`). The 60 kHz runs at `w_d` ≤ 3e-3 are the cleanest.
 
 ## Conclusions not supported
 
