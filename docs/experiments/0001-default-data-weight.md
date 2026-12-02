@@ -159,7 +159,12 @@ Final iterate, from `summary.csv`. All runs completed. `sat_frac` 0.0049 is 76 o
 
 ## Follow-ups
 
-- **Optimiser tolerance at small objective scale:** why `w_d = 1e-4` makes L-BFGS stop after one iteration per outer step. A scratch check, `tiny.yaml`, `w_d` ∈ {1e-3, 1e-4, 1e-5}, with `tolerance_grad` and `tolerance_change` scaled by `w_d`. Baseline: the default config.
-- **Transducer mask × data weight:** #141's factorial with `w_d` as a third factor, {1, 1e-2, 1e-3}. Its question is whether the collapse and the outside-ring ringing go away together when the PDE weight rises. Baseline: the default config (`w_d = 1`).
-- **λ̃ target (#209):** the post hoc collapse threshold aligns in λ̃ at ≈ 0.1 across 60–120 kHz. That's an input for #209, which would need a pre-registered test before building.
-- **Link 2, [Does the best data weight at 125² transfer to 250²?](https://github.com/Commit2Cosmos/Transcranial-Ultrasound-ODIL/issues/226):** there is no interior optimum to transfer, so it has no value to test. Hold it until a weight beats the start, or rescope it to the collapse threshold. Baseline: the default config after this record.
+Settled at the human gate (2026-12-02):
+
+- **[Why does L-BFGS stop at a small data weight?](https://github.com/Commit2Cosmos/Transcranial-Ultrasound-ODIL/issues/229)** (scratch): the `w_d = 1e-4` no-op, with tolerances scaled by `w_d` and float64. Baseline: the default config.
+- **[Relative PDE weight vs the sanity checks at 125² (no skull)](https://github.com/Commit2Cosmos/Transcranial-Ultrasound-ODIL/issues/230)** (scratch): #93's cases 1, 2, 2-frozen and 3 over `w_d` ∈ {1, 1e-1, 1e-2, 3e-3, 1e-3}. Baseline: the default config with `truth.extra.c_skull = 1500`.
+- **[Working parameter set on a no-skull Shepp-Logan truth](https://github.com/Commit2Cosmos/Transcranial-Ultrasound-ODIL/issues/231)**: `w_d` ∈ {1, 1e-2, 3e-3, 1e-3} × band {60, 80 kHz}, judged visually. Baseline: the default config with `truth.extra.c_skull = 1500`.
+- **[Does a known-skull initial model let the brain recover?](https://github.com/Commit2Cosmos/Transcranial-Ultrasound-ODIL/issues/232)**: `init: shepp_logan_skull`, `skull_alpha` × `skull_sigma`. Baseline: the working set from #231.
+- **Transducer mask × data weight:** `w_d` ∈ {1, 1e-2, 1e-3} added as a factor to #141 (comment there).
+- **λ̃ target (#209):** the post hoc collapse threshold posted there as input.
+- **Link 2, [Does the best data weight at 125² transfer to 250²?](https://github.com/Commit2Cosmos/Transcranial-Ultrasound-ODIL/issues/226):** on hold; no interior optimum to transfer.
